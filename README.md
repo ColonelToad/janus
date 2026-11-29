@@ -7,8 +7,9 @@ JANUS is a small custom processor designed for cycle-accurate pin timing. Instea
 UART/SPI/I2C blocks, firmware drives the chip's 24 digital pins directly, so new protocols can
 be added after fabrication.
 
-> **Status:** ISA v0.1, assembler and cycle-accurate ISS are in place and tested. The RTL
-> top level is still a passthrough placeholder; the core is the next milestone.
+> **Status:** ISA v0.1, assembler, cycle-accurate ISS, two-context RTL core, SRAM memories
+> and pin block are in place. RTL/ISS lockstep simulation is green; the first hardened build
+> is running through the Tiny Tapeout flow.
 
 ## Target
 
@@ -16,14 +17,15 @@ be added after fabrication.
 |---|---|
 | Process | IHP SG13CMOS5L via Tiny Tapeout |
 | Area | 8x4 tiles (~1.0 mm²) |
-| Clock | 50 MHz target (20 ns period) |
+| Clock | 25 MHz for the first hardened build (50 MHz needs a decode stage; see below) |
 | I/O | 8 inputs, 8 outputs, 8 bidirectional |
 | Top module | `tt_um_coloneltoad_janus` |
 | License | Apache-2.0 |
 
 ## Architecture
 
-- Custom 32-bit ISA, 16 registers, 512x32-bit instruction SRAM
+- Custom 32-bit ISA, 16 registers, 1024x32-bit instruction SRAM (IHP macro)
+- 512x32-bit data SRAM (IHP macro), 2048 bytes of byte-addressable data memory
 - Two hardware contexts, barrel-interleaved, for concurrent protocols
 - 32-bit cycle counter with `WAITREL`, `WAITABS` and `WAITPIN` instructions
 - Per-pin direction control, 2-FF synchronizers and sticky edge detection

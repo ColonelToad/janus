@@ -31,7 +31,7 @@ A small, deterministic 32-bit ISA for software-defined protocol emulation. Two h
 
 Strict barrel interleave. Context 0 may issue on even cycles and context 1 on odd cycles. A stalled context does not give its slot to the other context, so the timing of every issued instruction is predictable.
 
-The global cycle counter is readable at `CYCLE`. `WAITREL rs` stalls the issuing context until the counter reaches the issue cycle plus `rs`; `WAITABS rs` waits for an absolute cycle; `WAITPIN rs1, rs2` waits for an edge on the pins selected by `rs1`, with an optional absolute timeout in `rs2` (zero means no timeout).
+The global cycle counter is readable at `CYCLE`. `WAITREL rs` stalls the issuing context until the counter reaches the issue cycle plus `rs`; `WAITABS rs` waits for an absolute cycle; `WAITPIN rs1, rs2` waits for an edge on the pins selected by `rs1`, with an optional timeout of `rs2` cycles measured from issue (zero means no timeout).
 
 ## Instruction formats
 
@@ -120,7 +120,7 @@ The global cycle counter is readable at `CYCLE`. `WAITREL rs` stalls the issuing
 
 | Name | Address | Access | Description |
 | --- | --- | --- | --- |
-| `CYCLE` | `0x00008000` | ro | free-running 32-bit cycle counter; wraps about every 86 s at 50 MHz |
+| `CYCLE` | `0x00008000` | ro | free-running 32-bit cycle counter; wraps every 2^32 clock cycles |
 | `PIN_IN` | `0x00008004` | ro | synchronised input levels, bit n = pin n |
 | `PIN_OUT` | `0x00008008` | rw | output levels for output-capable pins |
 | `PIN_DIR` | `0x0000800C` | rw | direction, 1 = output, for bidirectional pins |

@@ -380,7 +380,7 @@ memory:
     base: 0x00008000
     size_bytes: 256
     registers:
-      - {name: CYCLE,      offset: 0x00, access: ro,  desc: "free-running 32-bit cycle counter; wraps about every 86 s at 50 MHz"}
+      - {name: CYCLE,      offset: 0x00, access: ro,  desc: "free-running 32-bit cycle counter; wraps every 2^32 clock cycles"}
       - {name: PIN_IN,     offset: 0x04, access: ro,  desc: "synchronised input levels, bit n = pin n"}
       - {name: PIN_OUT,    offset: 0x08, access: rw,  desc: "output levels for output-capable pins"}
       - {name: PIN_DIR,    offset: 0x0C, access: rw,  desc: "direction, 1 = output, for bidirectional pins"}

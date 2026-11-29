@@ -153,7 +153,8 @@ def generate_md(isa: ISA) -> str:
         "The global cycle counter is readable at `CYCLE`. `WAITREL rs` stalls the issuing "
         "context until the counter reaches the issue cycle plus `rs`; `WAITABS rs` waits for "
         "an absolute cycle; `WAITPIN rs1, rs2` waits for an edge on the pins selected by "
-        "`rs1`, with an optional absolute timeout in `rs2` (zero means no timeout)."
+        "`rs1`, with an optional timeout of `rs2` cycles measured from issue (zero means no "
+        "timeout)."
     )
     out.append("")
 

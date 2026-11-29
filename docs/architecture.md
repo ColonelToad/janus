@@ -64,8 +64,8 @@ in the same slot, and no pipeline hazards to model.
 
 ## Timing model
 
-`CYCLE` is a free-running 32-bit counter at the core clock. It wraps about every 86
-seconds at 50 MHz, which is far longer than any protocol transaction.
+`CYCLE` is a free-running 32-bit counter at the core clock. It wraps about every 172
+seconds at 25 MHz, which is far longer than any protocol transaction.
 
 - `WAITREL rs` stalls the issuing context until `CYCLE >= issue_cycle + rs`.
 - `WAITABS rs` stalls until `CYCLE >= rs`.
@@ -138,10 +138,23 @@ it the right choice.
 
 Formal properties are optional and not on the critical path.
 
+## Timing
+
+The first hardened attempt used a 20 ns period (50 MHz). Post-route static timing analysis at
+the `nom_slow_1p08V_125C` corner reported WNS -7.6 ns and TNS -7.3 us over 1277 endpoints,
+while `nom_typ_1p20V_25C` closed at +2.4 ns and `nom_fast_1p32V_m40C` at +7.1 ns. Every
+violating path started at the same instruction-register bit and ended in the fetch address or
+register-file write data, so the bottleneck is the single-cycle path through decode, the
+register-file read mux, the ALU/branch logic and the PC adder.
+
+The hardened build therefore runs at 40 ns (25 MHz), which leaves about 12 ns of margin at the
+slow corner and is still two orders of magnitude faster than the protocol bit rates in the
+MVP (115200 baud UART, 1 MHz SPI, 400 kHz I2C). Reaching 50 MHz needs a decode pipeline stage,
+which also brings load-use forwarding back into the ISS model; that is a post-MVP change.
+
 ## Open decisions
 
 - Final data-memory size and whether it is flop-based or an SRAM macro.
 - Bootloader baud rate and packet layout.
 - Pin assignment conventions for each protocol demo.
-- Clock target after timing closure (50 MHz baseline, 60 MHz only with margin).
 - Second-context go/no-go after the first protocol demos work.

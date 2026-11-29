@@ -17,7 +17,14 @@
 
   "//": "CLOCK_PERIOD - Increase this in case you are getting setup time violations.",
   "//": "The value is in nanoseconds, so 20ns == 50MHz.",
-  "CLOCK_PERIOD": 20,
+  "//": "25 MHz for now: the two-context core needs a decode pipeline stage before",
+  "//": "the slow 1.08V/125C corner closes at 50 MHz. See docs/architecture.md.",
+  "CLOCK_PERIOD": 40,
+
+  "//": "Place with timing awareness so high-fanout nets do not span the whole die,",
+  "//": "and give the resizer a pass after global routing to recover wire delay.",
+  "PL_TIMING_DRIVEN": 1,
+  "RUN_POST_GRT_RESIZER_TIMING": 1,
 
   "//": "Hold slack margin - Increase them in case you get hold violations.",
   "PL_RESIZER_HOLD_SLACK_MARGIN": 0.1,
