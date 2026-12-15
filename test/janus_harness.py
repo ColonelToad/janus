@@ -77,8 +77,15 @@ def set_entry(dut, context: int, pc: int) -> None:
     dut.user_project.u_core.pc[context].value = pc
 
 
+_CLOCK_TASK = None
+
+
 def start_clock(dut, period_ns: int = 20) -> None:
-    cocotb.start_soon(Clock(dut.clk, period_ns, unit="ns").start())
+    """Start the test clock once per test, even across several programs."""
+    global _CLOCK_TASK
+    if _CLOCK_TASK is not None and not _CLOCK_TASK.done():
+        return
+    _CLOCK_TASK = cocotb.start_soon(Clock(dut.clk, period_ns, unit="ns").start())
 
 
 async def reset(dut, *, cycles: int = 4) -> None:
@@ -136,8 +143,9 @@ def compare(dut, machine: Machine, cycle: int) -> None:
 
 
 def compare_memory(dut, machine: Machine) -> None:
+    dmem = find_memory(dut, "dmem")
     for i in range(512):
-        word = int(dut.user_project.u_dmem.u_sram.mem[i].value)
+        word = int(dmem[i].value)
         ref = int.from_bytes(machine.data[i * 4 : i * 4 + 4], "little")
         assert word == ref, f"dmem word {i:#x}: {word:#x} != {ref:#x}"
 
@@ -188,4 +196,6 @@ async def run_lockstep(
         completed += 1
 
     compare_memory(dut, machine)
+    # Leave the ReadOnly phase so a later run in the same test can drive pins.
+    await RisingEdge(dut.clk)
     return machine

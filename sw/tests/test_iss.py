@@ -199,3 +199,51 @@ def test_call_and_ret(isa):
     assert machine.all_halted()
     assert machine.contexts[0].regs[1] == 42
     assert machine.contexts[0].regs[15] == 1
+
+
+def test_word_and_halfword_accesses_ignore_low_address_bits(isa):
+    machine = Machine.from_source(
+        """
+        LI32 r1, 0x100
+        LI32 r2, 0x11223344
+        SW   r2, 0(r1)
+        LW   r3, 2(r1)
+        LH   r4, 3(r1)
+        LB   r5, 1(r1)
+        HALT
+        """,
+        isa,
+    )
+    machine.run()
+    regs = machine.contexts[0].regs
+    # The store puts 44 33 22 11 at 0x100..0x103. LW ignores the low two
+    # address bits, LH ignores bit 0 and selects a halfword lane, and LB uses
+    # the exact byte.
+    assert regs[3] == 0x11223344
+    assert regs[4] == 0x1122
+    assert regs[5] == 0x33
+
+
+def test_load_writeback_is_delayed_one_cycle(isa):
+    machine = Machine.from_source(
+        """
+        LI   r1, 0x100
+        LI   r2, 0x55
+        SW   r2, 0(r1)
+        LW   r3, 0(r1)
+        HALT
+        """,
+        isa,
+    )
+    # LI r1 at cycle 0, LI r2 at 2, SW at 4, LW at 6. The load issues in cycle
+    # 6; its writeback is visible after the edge that ends cycle 7.
+    machine.run(6)
+    assert machine.cycle == 6
+    assert machine.contexts[0].pc == 3
+    machine.tick()
+    assert machine.contexts[0].regs[3] == 0
+    assert machine.contexts[0].pending_rd == 3
+    assert machine.contexts[0].pending_commit == 7
+    machine.tick()
+    assert machine.contexts[0].regs[3] == 0x55
+    assert machine.contexts[0].pending_rd is None

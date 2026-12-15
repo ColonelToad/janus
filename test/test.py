@@ -3,6 +3,7 @@
 
 """Cocotb tests for the JANUS core, memories and pin block."""
 
+import random
 import sys
 from pathlib import Path
 
@@ -79,6 +80,75 @@ ctx1:   LI    r1, 0
 loop:   ADDI  r1, r1, 1
         JMP   loop
 """
+
+
+# ---------------------------------------------------------------------------
+# Random program generator
+# ---------------------------------------------------------------------------
+
+R_OPS = ["ADD", "SUB", "AND", "OR", "XOR", "SLL", "SRL", "SRA", "SLT", "SLTU"]
+I_OPS = ["ADDI", "ANDI", "ORI", "XORI", "SLTI", "SLTIU"]
+SHIFT_OPS = ["SLLI", "SRLI", "SRAI"]
+LOADS = ["LB", "LBU", "LH", "LHU", "LW"]
+STORES = ["SB", "SH", "SW"]
+BRANCHES = ["BEQ", "BNE", "BLT", "BGE", "BLTU", "BGEU"]
+
+
+def random_source(seed: int) -> str:
+    """Build a deterministic random program that stays clear of I/O and waits.
+
+    The program mixes every ALU and shift form, then exercises byte, halfword and
+    word stores followed by loads of every width at the same address, so the
+    write mask and the load alignment logic are checked together. Branches jump
+    forward over one filler instruction and one bounded loop runs backwards.
+    """
+
+    rng = random.Random(seed)
+    lines = ["        .org 0", "        LI32  r1, 0x100"]
+
+    for _ in range(24):
+        pick = rng.random()
+        # r1 holds the data base pointer, so random results skip it.
+        rd = rng.randrange(2, 15)
+        if pick < 0.45:
+            op = rng.choice(R_OPS)
+            lines.append(
+                f"        {op} r{rd}, r{rng.randrange(0, 15)}, r{rng.randrange(0, 15)}"
+            )
+        elif pick < 0.7:
+            op = rng.choice(I_OPS)
+            imm = rng.choice([rng.randint(-200, 200), 0x7FFF, -0x8000])
+            lines.append(f"        {op} r{rd}, r{rng.randrange(0, 15)}, {imm}")
+        elif pick < 0.85:
+            op = rng.choice(SHIFT_OPS)
+            lines.append(f"        {op} r{rd}, r{rng.randrange(0, 15)}, {rng.randrange(0, 32)}")
+        elif pick < 0.93:
+            lines.append(f"        NOT r{rd}, r{rng.randrange(0, 15)}")
+        else:
+            lines.append(f"        LI r{rd}, {rng.randrange(0, 0x10000)}")
+
+    for _ in range(6):
+        offset = rng.randrange(0, 60) & ~3
+        store = rng.choice(STORES)
+        load = rng.choice(LOADS)
+        lines.append(f"        {store} r{rng.randrange(0, 15)}, {offset}(r1)")
+        lines.append(f"        {load} r{rng.randrange(2, 15)}, {offset + rng.randrange(0, 4)}(r1)")
+
+    for index in range(3):
+        branch = rng.choice(BRANCHES)
+        lines.append(
+            f"        {branch} r{rng.randrange(0, 15)}, r{rng.randrange(0, 15)}, L{index}"
+        )
+        lines.append(
+            f"        ADDI r{rng.randrange(2, 15)}, r{rng.randrange(0, 15)}, {rng.randint(-50, 50)}"
+        )
+        lines.append(f"L{index}:   NOP")
+
+    lines.append(f"        LI r14, {rng.randrange(1, 5)}")
+    lines.append("M0:     ADDI r14, r14, -1")
+    lines.append("        BNE r14, r0, M0")
+    lines.append("idle:   HALT")
+    return "\n".join(lines)
 
 
 @cocotb.test()
@@ -176,3 +246,16 @@ async def test_pins_and_memory_mapped_io(dut):
     assert int(dut.uio_out.value) == 0x00
     # Final PIN_OUT: 0x100 then SET 0x100, SET 0x200, XOR 0x200, CLR 0x200.
     assert int(dut.uo_out.value) == 0x01
+
+
+@cocotb.test()
+async def test_random_lockstep(dut):
+    """Random programs must match the ISS architectural state every cycle."""
+    for seed in (1, 2, 3):
+        source = random_source(seed)
+        program = H.assemble(source, H.ISA)
+        machine = await H.run_lockstep(
+            dut, source, cycles=260, entry1=program.symbols["idle"]
+        )
+        assert machine.trace, f"seed {seed}: nothing executed"
+        assert any(event.mem_writes for event in machine.trace), f"seed {seed}: no stores"

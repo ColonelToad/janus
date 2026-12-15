@@ -333,6 +333,9 @@ class Machine:
 
     # -- memory and I/O --------------------------------------------------
     def _load(self, address: int, size: int, signed: bool, context: Context) -> int:
+        # Word and halfword accesses ignore the low address bits of their width,
+        # matching the RTL, which reads one memory word and extracts the lane.
+        address &= ~{1: 0, 2: 1, 4: 3}[size]
         io = self.isa.memory["io"]
         io_base = int(io["base"])
         io_end = io_base + int(io.get("size_bytes", 256))
@@ -346,6 +349,7 @@ class Machine:
         raise IssError(f"context {context.index}: load at {address:#x} outside memory")
 
     def _store(self, address: int, size: int, value: int, context: Context) -> None:
+        address &= ~{1: 0, 2: 1, 4: 3}[size]
         io = self.isa.memory["io"]
         io_base = int(io["base"])
         io_end = io_base + int(io.get("size_bytes", 256))

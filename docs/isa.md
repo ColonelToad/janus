@@ -113,7 +113,7 @@ The global cycle counter is readable at `CYCLE`. `WAITREL rs` stalls the issuing
 | Region | Base | Size | Notes |
 | --- | --- | --- | --- |
 | Instruction | `0x00000000` | 1024 words | RM_IHPSG13_1P_1024x32 macro; writable only by the bootloader |
-| Data | `0x00000000` | 2048 bytes | RM_IHPSG13_1P_512x32 macro; 512 words |
+| Data | `0x00000000` | 2048 bytes | RM_IHPSG13_1P_512x32 macro; 512 words. Word and halfword accesses ignore the low address bits of their width, so LW is word aligned and LH halfword aligned; byte accesses use the exact address. |
 | I/O | `0x00008000` | 256 bytes | memory-mapped registers |
 
 ### I/O registers
