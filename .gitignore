@@ -41,3 +41,6 @@ obj_dir/
 
 # Local caches
 .cache/
+
+# Local planning and scratch notes (not part of the submission)
+notes/
