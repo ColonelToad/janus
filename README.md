@@ -8,8 +8,9 @@ UART/SPI/I2C blocks, firmware drives the chip's 24 digital pins directly, so new
 be added after fabrication.
 
 > **Status:** ISA v0.1, assembler, cycle-accurate ISS, two-context RTL core, SRAM memories
-> and pin block are in place. RTL/ISS lockstep simulation is green; the first hardened build
-> is running through the Tiny Tapeout flow.
+> and pin block are in place. RTL/ISS lockstep simulation is green, and the first hardened
+> 25 MHz build meets timing. The UART bootloader and the protocol firmware library are the
+> next milestones; until they land, firmware images are preloaded by the testbench.
 
 ## Target
 
@@ -29,7 +30,7 @@ be added after fabrication.
 - Two hardware contexts, barrel-interleaved, for concurrent protocols
 - 32-bit cycle counter with `WAITREL`, `WAITABS` and `WAITPIN` instructions
 - Per-pin direction control, 2-FF synchronizers and sticky edge detection
-- UART bootloader on `uio[0:1]` for host-side program loading
+- UART bootloader on `uio[0:1]` for host-side program loading (planned; RTL in progress)
 - Protocols are bit-banged in firmware, so no fixed protocol blocks are needed
 
 Protocol targets: UART, SPI (modes 0-3), I2C (controller and target), PS/2, JTAG/SWD.
@@ -79,8 +80,8 @@ make                  # Icarus Verilog
 make SIM=verilator    # Verilator
 ```
 
-The RTL currently passes the dedicated inputs through to the outputs so the template harness
-stays green. The toolchain tests do not need a simulator.
+The cocotb suite drives the core, both SRAMs and the pin block through the real top-level
+pins. The toolchain tests do not need a simulator.
 
 ## Continuous integration
 

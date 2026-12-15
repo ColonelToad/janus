@@ -22,7 +22,7 @@ being baked into fixed UART/SPI/I2C blocks.
 - Two hardware contexts issued on alternating cycles for concurrent protocol engines
 - Global 32-bit cycle counter with `WAITREL`, `WAITABS` and `WAITPIN` instructions
 - Per-pin direction control and sticky edge detection
-- UART bootloader so a host MCU can load programs after reset
+- UART bootloader so a host MCU can load programs after reset (planned; RTL in progress)
 
 The ISA is defined once in [`isa/isa.yaml`](../isa/isa.yaml) and drives the assembler, the
 instruction-set simulator, the RTL constants and the [ISA reference](isa.md). See

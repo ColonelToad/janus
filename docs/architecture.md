@@ -1,6 +1,8 @@
 # JANUS architecture
 
-Status: ISA v0.1 and the host toolchain are implemented. The RTL core is in bring-up.
+Status: ISA v0.1 and the host toolchain are implemented. The two-context RTL core, both
+SRAMs and the pin block are in place, and the 25 MHz hardened build meets timing. The UART
+bootloader and the protocol firmware library are the next milestones.
 
 Target: 8x4 tiles (~1.0 mm²) on IHP SG13CMOS5L, using Tiny Tapeout's `ttihp27a` flow.
 
@@ -92,7 +94,7 @@ sticky flag per input-capable pin whenever the synchronized value changes.
 No shift engines or CRC assist in the MVP. Bit-banging at 25 MIPS per context is enough
 for UART, SPI and I2C, and software keeps the RTL small and the write-up simple.
 
-## Boot flow
+## Boot flow (planned; not yet in the RTL)
 
 On reset the core is held while a small hardware bootloader listens on `uio[0]` and
 `uio[1]` at a fixed baud rate. The host sends a little-endian image introduced by the
