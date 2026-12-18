@@ -419,9 +419,12 @@ pins:
   - {index: 23, source: "uio[7]",    direction: bidir}
 
 boot:
-  uart_pins: [16, 17]   # uio[0] = host TX -> chip RX, uio[1] = chip TX -> host RX
-  magic: 0x4A414E5553   # "JANUS"; sent as a little-endian byte stream
+  uart_pins: [0, 8]     # pin 0 = ui_in[0] host TX -> chip RX, pin 8 = uo_out[0] chip TX -> host RX
+  baud: 115200
+  magic: 0x4A414E5553   # "JANUS" on the wire: bytes 4A 41 4E 55 53
   note: >
-    The bootloader listens at a fixed baud, loads an image into instruction
-    memory, checks it, sets both context PCs from the image header and
-    releases the core.
+    The bootloader holds both cores in reset and listens at a fixed 115200 8N1
+    on the RX pin. It loads code and data words into the two SRAMs, checks a
+    CRC-32, sets both context PCs from the image header and releases the core.
+    Firmware can write IO_BOOT_REQ to return to the loader without an external
+    reset. See docs/boot.md for the packet layout and host commands.

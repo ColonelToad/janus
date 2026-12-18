@@ -225,11 +225,15 @@ def generate_md(isa: ISA) -> str:
 
     boot = isa.raw.get("boot", {})
     if boot:
+        pins_by_index = {int(pin["index"]): pin for pin in isa.raw.get("pins", [])}
+        rx_index, tx_index = (int(value) for value in boot["uart_pins"])
+        rx_source = pins_by_index.get(rx_index, {}).get("source", f"pin {rx_index}")
+        tx_source = pins_by_index.get(tx_index, {}).get("source", f"pin {tx_index}")
         out.append("## Boot protocol")
         out.append("")
         out.append(
-            f"On reset the bootloader listens on pins {boot['uart_pins'][0]} and "
-            f"{boot['uart_pins'][1]} (`uio[0]` and `uio[1]`) for a little-endian image "
+            f"On reset the bootloader listens on {rx_source} (pin {rx_index}) and "
+            f"transmits on {tx_source} (pin {tx_index}) for a little-endian image "
             f"introduced by the magic value `0x{int(boot['magic']):X}`."
         )
         out.append("")

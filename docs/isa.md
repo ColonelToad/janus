@@ -162,6 +162,6 @@ The global cycle counter is readable at `CYCLE`. `WAITREL rs` stalls the issuing
 
 ## Boot protocol
 
-On reset the bootloader listens on pins 16 and 17 (`uio[0]` and `uio[1]`) for a little-endian image introduced by the magic value `0x4A414E5553`.
+On reset the bootloader listens on ui_in[0] (pin 0) and transmits on uo_out[0] (pin 8) for a little-endian image introduced by the magic value `0x4A414E5553`.
 
-The bootloader listens at a fixed baud, loads an image into instruction memory, checks it, sets both context PCs from the image header and releases the core.
+The bootloader holds both cores in reset and listens at a fixed 115200 8N1 on the RX pin. It loads code and data words into the two SRAMs, checks a CRC-32, sets both context PCs from the image header and releases the core. Firmware can write IO_BOOT_REQ to return to the loader without an external reset. See docs/boot.md for the packet layout and host commands.

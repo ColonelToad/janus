@@ -7,10 +7,11 @@ JANUS is a small custom processor designed for cycle-accurate pin timing. Instea
 UART/SPI/I2C blocks, firmware drives the chip's 24 digital pins directly, so new protocols can
 be added after fabrication.
 
-> **Status:** ISA v0.1, assembler, cycle-accurate ISS, two-context RTL core, SRAM memories
-> and pin block are in place. RTL/ISS lockstep simulation is green, and the first hardened
-> 25 MHz build meets timing. The UART bootloader and the protocol firmware library are the
-> next milestones; until they land, firmware images are preloaded by the testbench.
+> **Status:** ISA v0.1, assembler, cycle-accurate ISS, two-context RTL core, SRAM memories,
+> pin block and the UART bootloader with its host image/flash tooling are in place.
+> Lockstep simulation and the bootloader tests are green, and the first hardened 25 MHz
+> build meets timing. The protocol firmware library (UART, SPI, I2C) is the next milestone. Firmware can be loaded after reset over UART on `ui[0]`/`uo[0]`; see
+> [docs/boot.md](docs/boot.md) for the packet format and host commands.
 
 ## Target
 
@@ -30,7 +31,8 @@ be added after fabrication.
 - Two hardware contexts, barrel-interleaved, for concurrent protocols
 - 32-bit cycle counter with `WAITREL`, `WAITABS` and `WAITPIN` instructions
 - Per-pin direction control, 2-FF synchronizers and sticky edge detection
-- UART bootloader on `uio[0:1]` for host-side program loading (planned; RTL in progress)
+- UART bootloader on `ui[0]`/`uo[0]` at 115200 baud: loads code and data into both SRAMs,
+  checks a CRC-32, and can be re-entered from firmware via `BOOT_REQ`
 - Protocols are bit-banged in firmware, so no fixed protocol blocks are needed
 
 Protocol targets: UART, SPI (modes 0-3), I2C (controller and target), PS/2, JTAG/SWD.
@@ -38,7 +40,8 @@ Stretch goals: low-speed USB and 10BASE-T.
 
 The ISA is defined once in [`isa/isa.yaml`](isa/isa.yaml) and drives the assembler, the ISS,
 the RTL package and the reference documentation. See
-[docs/architecture.md](docs/architecture.md) and [docs/isa.md](docs/isa.md).
+[docs/architecture.md](docs/architecture.md), [docs/isa.md](docs/isa.md) and
+[docs/boot.md](docs/boot.md).
 
 ## Toolchain
 
@@ -51,6 +54,8 @@ python -m janus asm programs/hello.s --hex
 python -m janus run programs/hello.s
 python -m janus run programs/two_contexts.s --entry1 ctx1 --cycles 200
 python -m janus disasm hello.bin
+python -m janus image programs/hello.s -o hello.img
+python -m janus flash programs/hello.s --port /dev/ttyUSB0   # needs pyserial
 ```
 
 Run the toolchain tests with `python -m pytest sw/tests`. Generated RTL constants and the
@@ -61,9 +66,9 @@ ISA reference are refreshed with `python tools/gen_isa.py`; CI checks that they 
 | Path | Contents |
 |---|---|
 | `src/` | SystemVerilog RTL (Tiny Tapeout entry point) |
-| `test/` | cocotb smoke test and Tiny Tapeout test harness |
+| `test/` | cocotb core, lockstep and bootloader tests plus Tiny Tapeout harness |
 | `isa/` | Single-source ISA definition |
-| `sw/` | Python assembler, ISS and toolchain tests |
+| `sw/` | Python assembler, ISS, boot-image tooling and toolchain tests |
 | `sim/` | Formal, gate-level and protocol verification |
 | `tools/` | Build-time code generation |
 | `programs/` | Example firmware |
@@ -76,12 +81,16 @@ Verilator).
 
 ```sh
 cd test
-make                  # Icarus Verilog
-make SIM=verilator    # Verilator
+make                 # Icarus Verilog: core, lockstep and bootloader tests
+make WAVES=0         # same, without writing tb.fst (faster iteration)
+make SIM=verilator   # needs cocotb's supported Verilator version
 ```
 
-The cocotb suite drives the core, both SRAMs and the pin block through the real top-level
-pins. The toolchain tests do not need a simulator.
+The cocotb suite drives the core, both SRAMs, the pin block and the bootloader through the
+real top-level pins: the boot tests send complete images on `ui_in[0]` and receive the
+loader's responses on `uo_out[0]`. The toolchain tests do not need a simulator. Gate-level
+simulation is run by the `gds` workflow, which builds the netlist, then boots a smoke image
+over the same pins (`test/test_gl.py`).
 
 ## Continuous integration
 

@@ -1,8 +1,9 @@
 # JANUS architecture
 
-Status: ISA v0.1 and the host toolchain are implemented. The two-context RTL core, both
-SRAMs and the pin block are in place, and the 25 MHz hardened build meets timing. The UART
-bootloader and the protocol firmware library are the next milestones.
+Status: ISA v0.1, the host toolchain and the UART bootloader are implemented. The
+two-context RTL core, both SRAMs, the pin block and the loader are in place, the bootloader
+tests and lockstep simulation are green, and the 25 MHz hardened build meets timing. The
+protocol firmware library is the next milestone.
 
 Target: 8x4 tiles (~1.0 mm²) on IHP SG13CMOS5L, using Tiny Tapeout's `ttihp27a` flow.
 
@@ -20,11 +21,11 @@ Target: 8x4 tiles (~1.0 mm²) on IHP SG13CMOS5L, using Tiny Tapeout's `ttihp27a`
 ```
                  +---------------------------------------------+
   host UART ---->| bootloader FSM ---> instruction SRAM        |
-                 |                                             |
+                 |        |          \-> data SRAM             |
   pins <-------->| GPIO / edge detect <--- core (2 contexts)   |
                  |        ^                    |               |
                  |        |                    v               |
-                 |   cycle counter         data SRAM           |
+                 |   cycle counter         data paths          |
                  +---------------------------------------------+
 ```
 
@@ -60,10 +61,6 @@ accounts for the startup bubbles.
 The bootloader owns both SRAM ports while the core is held. It loads code and initial data,
 sets both context PCs, and releases the core.
 
-The first core will be a simple multi-cycle machine that issues at most one instruction
-per context slot. This keeps the ISS model exact: one instruction per slot, memory access
-in the same slot, and no pipeline hazards to model.
-
 ## Timing model
 
 `CYCLE` is a free-running 32-bit counter at the core clock. It wraps about every 172
@@ -94,19 +91,30 @@ sticky flag per input-capable pin whenever the synchronized value changes.
 No shift engines or CRC assist in the MVP. Bit-banging at 25 MIPS per context is enough
 for UART, SPI and I2C, and software keeps the RTL small and the write-up simple.
 
-## Boot flow (planned; not yet in the RTL)
+## Boot flow
 
-On reset the core is held while a small hardware bootloader listens on `uio[0]` and
-`uio[1]` at a fixed baud rate. The host sends a little-endian image introduced by the
-magic value `0x4A414E5553` ("JANUS"). The image header carries the entry point for each
-context and the code length; the bootloader writes the code into instruction memory,
-checks the image and releases the core.
+On reset the bootloader raises `boot_hold`: the core is held in reset
+(`core_rst_n = rst_n && !boot_hold`) and the loader owns both SRAM ports. It listens on
+`ui_in[0]` (pin 0, host TX to chip RX) at a fixed 115200 8N1 and answers on `uo_out[0]`
+(pin 8, chip TX to host RX). While held, `uo_out[0]` is muxed to the loader's UART TX; the
+other pins stay under the pin block.
 
-Firmware can write `0x4A4E5553` to `BOOT_REQ` to hand the pins back to the bootloader and
-load a new image without resetting the chip. That is the reprogrammability demo.
+The host sends a little-endian image consisting of a 19-byte header and 4-byte CRC-32
+followed by the payload. The header starts with the five magic bytes `"JANUS"`
+(`4A 41 4E 55 53` on the wire), a version byte, flags, both context entry word addresses,
+and `code_words`/`data_words` counts. The loader writes code words into instruction SRAM
+and data words into data SRAM as they arrive, checks the CRC-32 over the header and
+payload, and replies `'K'` or `'N'` plus an error code. After a valid image it releases
+the core on an odd cycle, so context 0 owns the first even issue slot. Garbage before the
+magic is ignored, and a partial packet times out silently after 10 ms of inter-byte
+silence.
 
-The host is expected to be the Tiny Tapeout demo-board MCU, but the packet format is
-documented so any host can load a program.
+Firmware can write `0x4A4E5553` to `BOOT_REQ` to hand the chip back to the loader and load
+a new image without an external reset. That is the reprogrammability demo. The complete
+wire format, error codes and host commands are in [`docs/boot.md`](boot.md).
+
+The host is expected to be the Tiny Tapeout demo-board MCU or a USB-UART adapter, but the
+packet format is documented so any host can load a program.
 
 ## Toolchain
 
@@ -118,7 +126,9 @@ documented so any host can load a program.
   aliases.
 - `sw/janus/iss.py` — cycle-accurate two-context ISS, used as the reference model for
   RTL/ISS lockstep.
-- `sw/janus/__main__.py` — `asm`, `run`, `disasm` and `isa` commands.
+- `sw/janus/flash.py` — boot image builder and serial uploader (`pyserial` optional, only
+  needed for uploads).
+- `sw/janus/__main__.py` — `asm`, `run`, `disasm`, `isa`, `image` and `flash` commands.
 - `programs/` — example firmware, starting with `hello.s` and `two_contexts.s`.
 
 Python is used where iteration speed and cocotb integration dominate. C++ or Rust will
@@ -134,8 +144,9 @@ it the right choice.
 3. **Constrained-random firmware** — generate valid instruction sequences and compare
    RTL and ISS over long runs.
 4. **Protocol agents** — cocotb UART/SPI/I2C masters and slaves check the firmware against
-   independent models.
-5. **Gate-level simulation** — rerun the protocol tests on the hardened netlist.
+   independent models; the bootloader already has a pin-level UART host model.
+5. **Gate-level simulation** — boot a smoke image over the UART pins, then rerun the
+   protocol tests on the hardened netlist.
 6. **Tiny Tapeout precheck and GDS** — the sanctioned flow in GitHub Actions.
 
 Formal properties are optional and not on the critical path.
@@ -156,7 +167,6 @@ which also brings load-use forwarding back into the ISS model; that is a post-MV
 
 ## Open decisions
 
-- Final data-memory size and whether it is flop-based or an SRAM macro.
-- Bootloader baud rate and packet layout.
 - Pin assignment conventions for each protocol demo.
 - Second-context go/no-go after the first protocol demos work.
+- Protocol library scope and the bridge/workbench/supervisor demo firmware.

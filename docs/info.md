@@ -18,23 +18,35 @@ JANUS is a small custom processor built for cycle-accurate pin timing. Firmware 
 24 digital I/O pins directly, so new protocols can be added after fabrication instead of
 being baked into fixed UART/SPI/I2C blocks.
 
-- 32-bit custom ISA, 16 registers per context, 512x32-bit instruction memory
+- 32-bit custom ISA, 16 registers per context, 1024x32-bit instruction and 512x32-bit
+  data memory
 - Two hardware contexts issued on alternating cycles for concurrent protocol engines
 - Global 32-bit cycle counter with `WAITREL`, `WAITABS` and `WAITPIN` instructions
 - Per-pin direction control and sticky edge detection
-- UART bootloader so a host MCU can load programs after reset (planned; RTL in progress)
+- UART bootloader on `ui[0]` (host TX) and `uo[0]` (chip TX): loads code and data
+  into both SRAMs at 115200 baud, checks a CRC-32, and can be re-entered from
+  firmware through `BOOT_REQ` without an external reset
 
 The ISA is defined once in [`isa/isa.yaml`](../isa/isa.yaml) and drives the assembler, the
 instruction-set simulator, the RTL constants and the [ISA reference](isa.md). See
-[architecture.md](architecture.md) for the design and timing model.
+[architecture.md](architecture.md) for the design and timing model and
+[boot.md](boot.md) for the loader packet format, error codes and host commands.
 
 ## How to test
 
-Run the cocotb smoke test:
+Run the cocotb suite (core, lockstep and bootloader tests):
 
 ```sh
 cd test
 make
+```
+
+The bootloader tests send framed images on `ui_in[0]` and read the `'K'`/`'N'` responses
+on `uo_out[0]`. To send an image to real hardware over a USB-UART adapter at 115200 8N1
+(adapter TX to `ui[0]`, adapter RX to `uo[0]`, common ground):
+
+```sh
+PYTHONPATH=sw python -m janus flash programs/hello.s --port /dev/ttyUSB0
 ```
 
 Run the assembler and ISS tests:
@@ -54,5 +66,6 @@ python -m janus run programs/two_contexts.s --entry1 ctx1 --cycles 200
 
 ## External hardware
 
-None required for the core design. The protocol demos use the Tiny Tapeout demo board; I2C
-demos may use a Pmod for pull-ups.
+None required for the core design. Application firmware is loaded over a 3.3 V USB-UART
+adapter on `ui[0]`/`uo[0]` or from the Tiny Tapeout demo board. I2C demos may use a Pmod
+for pull-ups.
