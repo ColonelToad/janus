@@ -24,7 +24,8 @@ module janus_io (
     input  logic [31:0] cycle,
     input  logic        ctx_id,
     // hand-back to the bootloader
-    output logic        boot_req
+    output logic        boot_req,
+    input  logic        boot_clear
 );
 
   // Constants are written as isa_pkg::NAME rather than imported: the Yosys in
@@ -87,6 +88,9 @@ module janus_io (
           default: ;
         endcase
       end
+
+      // The bootloader clears the request once it has taken control.
+      if (boot_clear) boot_req_q <= 1'b0;
     end
   end
 

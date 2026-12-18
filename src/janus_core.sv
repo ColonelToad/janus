@@ -37,6 +37,9 @@ module janus_core (
     input  logic [23:0] pin_edge,
     // global cycle counter (also visible to firmware at isa_pkg::IO_CYCLE)
     input  logic [31:0] cycle,
+    // reset PC for each context, supplied by the bootloader
+    input  logic [31:0] boot_entry0,
+    input  logic [31:0] boot_entry1,
     // status
     output logic [1:0]  halted
 );
@@ -274,8 +277,9 @@ module janus_core (
       dly_load_size <= 2'd3;
       dly_load_signed <= 1'b0;
       dly_load_off  <= 2'd0;
+      pc[0] <= boot_entry0;
+      pc[1] <= boot_entry1;
       for (i = 0; i < 2; i = i + 1) begin
-        pc[i]        <= 32'd0;
         iword[i]     <= 32'd0;
         ivalid[i]    <= 1'b0;
         waiting[i]   <= 1'b0;
