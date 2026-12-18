@@ -236,6 +236,7 @@ async def test_pins_and_memory_mapped_io(dut):
     dut.rst_n.value = 0
     await ClockCycles(dut.clk, 4)
     H.load_image(dut, program)
+    H.release_boot(dut)
     dut.rst_n.value = 1
     await ClockCycles(dut.clk, 80)
 

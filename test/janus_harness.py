@@ -77,6 +77,20 @@ def set_entry(dut, context: int, pc: int) -> None:
     dut.user_project.u_core.pc[context].value = pc
 
 
+def release_boot(dut) -> None:
+    """Release the core for tests that preload memory instead of booting.
+
+    RTL tests have the full hierarchy, so they can drop the loader's hold
+    directly. Gate-level tests boot through the real UART instead.
+    """
+    boot = getattr(dut.user_project, "u_boot", None)
+    if boot is None:
+        return
+    hold = getattr(boot, "boot_hold_q", None)
+    if hold is not None:
+        hold.value = 0
+
+
 _CLOCK_TASK = None
 
 
@@ -177,6 +191,7 @@ async def run_lockstep(
         set_entry(dut, 1, entry1)
     if entry0 != 0:
         set_entry(dut, 0, entry0)
+    release_boot(dut)
     dut.rst_n.value = 1
 
     await RisingEdge(dut.clk)

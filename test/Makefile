@@ -4,9 +4,15 @@
 # defaults
 SIM ?= icarus
 FST ?= -fst # Use more efficient FST format
+WAVES ?= 1  # WAVES=0 disables the testbench dump for faster iteration
 TOPLEVEL_LANG ?= verilog
 SRC_DIR = $(PWD)/../src
-PROJECT_SOURCES = isa_pkg.sv janus_core.sv janus_io.sv janus_imem.sv janus_dmem.sv sram_bb.sv janus_top.sv
+PROJECT_SOURCES = isa_pkg.sv janus_core.sv janus_io.sv janus_uart_rx.sv janus_uart_tx.sv janus_crc32.sv janus_boot.sv janus_imem.sv janus_dmem.sv sram_bb.sv janus_top.sv
+
+ifeq ($(WAVES),0)
+COMPILE_ARGS += -DNODUMP
+FST :=
+endif
 
 # Behavioural model of the IHP SRAM used by RTL simulation.
 SRAM_MODEL = $(PWD)/sram_model/janus_sram_1p.sv
@@ -53,7 +59,7 @@ TOPLEVEL = tb
 ifeq ($(GATES),yes)
 COCOTB_TEST_MODULES = test_gl
 else
-COCOTB_TEST_MODULES = test
+COCOTB_TEST_MODULES = test,test_boot
 endif
 
 # include cocotb's make rules to take care of the simulator setup

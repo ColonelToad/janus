@@ -13,6 +13,7 @@ import sys
 from pathlib import Path
 
 from .assembler import AsmError, assemble_file
+from .flash import FlashError, load_image_file, send_image
 from .isa import default_isa
 from .iss import IssError, Machine
 
@@ -124,6 +125,45 @@ def cmd_isa(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_image(args: argparse.Namespace) -> int:
+    isa = _load_isa()
+    image = load_image_file(
+        args.source,
+        isa,
+        entry0=args.entry0,
+        entry1=args.entry1,
+        data_path=args.data,
+        verify_only=args.verify_only,
+    )
+    output = args.output or args.source.with_suffix(".img")
+    output.write_bytes(image.blob)
+    print(
+        f"{output}: {len(image.blob)} bytes, {image.code_words} code words, "
+        f"{image.data_words} data words, entry0={image.entry0}, entry1={image.entry1}"
+    )
+    return 0
+
+
+def cmd_flash(args: argparse.Namespace) -> int:
+    isa = _load_isa()
+    image = load_image_file(
+        args.source,
+        isa,
+        entry0=args.entry0,
+        entry1=args.entry1,
+        data_path=args.data,
+        verify_only=args.verify_only,
+    )
+    print(
+        f"sending {len(image.blob)} bytes to {args.port} at {args.baud} baud "
+        f"(entry0={image.entry0}, entry1={image.entry1})",
+        file=sys.stderr,
+    )
+    send_image(image, args.port, baud=args.baud)
+    print("ok: image accepted")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="janus", description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -151,6 +191,25 @@ def build_parser() -> argparse.ArgumentParser:
 
     isa_cmd = sub.add_parser("isa", help="print the instruction set")
     isa_cmd.set_defaults(func=cmd_isa)
+
+    image = sub.add_parser("image", help="build a boot image without uploading it")
+    image.add_argument("source", type=Path)
+    image.add_argument("-o", "--output", type=Path)
+    image.add_argument("--entry0", default="0", help="context 0 entry label or address")
+    image.add_argument("--entry1", default=None, help="context 1 entry label or address")
+    image.add_argument("--data", type=Path, help="optional data-memory image")
+    image.add_argument("--verify-only", action="store_true")
+    image.set_defaults(func=cmd_image)
+
+    flash = sub.add_parser("flash", help="build an image and upload it to a board")
+    flash.add_argument("source", type=Path)
+    flash.add_argument("--port", required=True, help="serial port, e.g. /dev/ttyUSB0")
+    flash.add_argument("--baud", type=int, default=115200)
+    flash.add_argument("--entry0", default="0", help="context 0 entry label or address")
+    flash.add_argument("--entry1", default=None, help="context 1 entry label or address")
+    flash.add_argument("--data", type=Path, help="optional data-memory image")
+    flash.add_argument("--verify-only", action="store_true")
+    flash.set_defaults(func=cmd_flash)
     return parser
 
 
@@ -159,7 +218,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         return args.func(args)
-    except (AsmError, IssError) as exc:
+    except (AsmError, IssError, FlashError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
 
