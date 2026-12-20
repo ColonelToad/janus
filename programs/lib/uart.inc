@@ -11,7 +11,7 @@
 ;   r1  IO base (0x8000)
 ;   r2  TX pin mask (0x0100)
 ;   r3  TX data-bit wait (206 -> 218 cycles per bit with 12 cycles of code)
-;   r7  TX start/stop wait (212)
+;   r7  TX start/stop wait (210; start path adds one NOP to align bit 0)
 ;   r8  RX pin mask (0x0001)
 ;   r9  RX start alignment wait (326)
 ;   r10 RX data-bit wait (208 -> 218 cycles per bit with 10 cycles of code)
@@ -31,7 +31,7 @@
 .equ UART_TX_MASK,        0x0100
 .equ UART_RX_MASK,        0x0001
 .equ UART_TX_BIT_WAIT,    206
-.equ UART_TX_EDGE_WAIT,   212
+.equ UART_TX_EDGE_WAIT,   210
 .equ UART_RX_START_WAIT,  326
 .equ UART_RX_BIT_WAIT,    208
 
@@ -55,9 +55,10 @@ uart_init:
 ; exactly 218 cycles after the stop bit begins (10-bit frame = 2180).
 uart_tx_byte:
     SW   r2, IO_PIN_CLR(r1)      ; start bit (low) at t0
-    WAITREL r7                   ; t0+214
+    WAITREL r7                   ; t0+212
     ANDI r6, r4, 1               ; bit 0 (previous level is 0)
     SLLI r6, r6, 8
+    NOP
     SW   r6, IO_PIN_XOR(r1)      ; bit 0 event at t0+218
     ; ---- bit 1 ----
     ANDI r5, r4, 1

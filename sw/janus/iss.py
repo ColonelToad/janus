@@ -55,6 +55,15 @@ class Context:
             self.regs[index] = value & 0xFFFFFFFF
 
 
+@dataclass(frozen=True)
+class PinChange:
+    """Raw output-pin state after an I/O write, stamped with its issue cycle."""
+
+    cycle: int
+    pin_out: int
+    pin_dir: int
+
+
 @dataclass
 class TraceEvent:
     cycle: int
@@ -86,6 +95,7 @@ class Machine:
         self.boot_requested = False
         self.stopped = False
         self.trace: list[TraceEvent] = []
+        self.pin_changes: list[PinChange] = []
         self.max_cycles = 0
         self._current_writes: dict[int, int] = {}
         self._current_mem_writes: list[tuple[int, int]] = []
@@ -124,6 +134,7 @@ class Machine:
             self.contexts[1].pc = entry1
         self.cycle = start_cycle
         self.trace.clear()
+        self.pin_changes = [PinChange(self.cycle, self.pin_out, self.pin_dir)]
         self.stopped = False
         self.boot_requested = False
 
@@ -175,6 +186,8 @@ class Machine:
         index = self.cycle % len(self.contexts)
         context = self.contexts[index]
         issued = False
+        old_pin_out = self.pin_out
+        old_pin_dir = self.pin_dir
         if not context.halted:
             if context.waiting:
                 if self._wake(context):
@@ -184,6 +197,8 @@ class Machine:
             else:
                 self._execute(context)
                 issued = True
+        if self.pin_out != old_pin_out or self.pin_dir != old_pin_dir:
+            self.pin_changes.append(PinChange(self.cycle, self.pin_out, self.pin_dir))
         if issued:
             context.cycles_issued += 1
         self.cycle += 1

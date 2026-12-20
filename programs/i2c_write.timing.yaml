@@ -1,0 +1,21 @@
+name: i2c_write
+signals:
+  scl: {pin: 16, open_drain: true, idle: 1}
+  sda: {pin: 17, open_drain: true, idle: 1}
+constraints:
+  - type: period
+    label: SCL bit period with 70-cycle byte boundaries
+    signal: scl
+    polarity: rising
+    cycles: 62
+    tolerance: 0
+    skip_first: 1
+    skip_last: 1
+    boundary: {every: 9, cycles: 70, tolerance: 0}
+  - type: pulse_width
+    label: SCL high phase (START setup is 36 cycles)
+    signal: scl
+    level: 1
+    cycles: 30
+    first_cycles: 36
+    tolerance: 0

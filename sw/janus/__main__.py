@@ -16,6 +16,7 @@ from .assembler import AsmError, assemble_file
 from .flash import FlashError, load_image_file, send_image
 from .isa import default_isa
 from .iss import IssError, Machine
+from .timing import TimingError, certify_file
 
 
 def _load_isa():
@@ -117,6 +118,42 @@ def cmd_run(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_timing(args: argparse.Namespace) -> int:
+    source = args.source
+    spec_path = args.spec
+    if spec_path is None:
+        spec_path = source.with_suffix(".timing.yaml")
+    if not spec_path.exists():
+        print(f"error: timing spec not found: {spec_path}", file=sys.stderr)
+        return 2
+    certificate = certify_file(
+        source,
+        spec_path,
+        cycles=args.cycles,
+        entry0=args.entry0,
+        entry1=args.entry1,
+    )
+    if args.format == "json":
+        text = certificate.to_json()
+    else:
+        text = certificate.to_markdown()
+    if args.output:
+        args.output.write_text(text, encoding="utf-8")
+    elif not args.quiet:
+        sys.stdout.write(text)
+    if args.quiet:
+        result = "PASS" if certificate.passed else "FAIL"
+        slack = "n/a" if certificate.min_slack is None else str(certificate.min_slack)
+        print(
+            f"{certificate.name}: {result} "
+            f"({len(certificate.checks)} checks, {certificate.cycles} cycles, "
+            f"min slack {slack})"
+        )
+    if args.check and not certificate.passed:
+        return 1
+    return 0
+
+
 def cmd_isa(args: argparse.Namespace) -> int:
     isa = _load_isa()
     print(f"{isa.name} v{isa.version}: {len(isa.instructions)} instructions, {isa.context_count} contexts")
@@ -192,6 +229,18 @@ def build_parser() -> argparse.ArgumentParser:
     isa_cmd = sub.add_parser("isa", help="print the instruction set")
     isa_cmd.set_defaults(func=cmd_isa)
 
+    timing = sub.add_parser("timing", help="emit a timing certificate for a program")
+    timing.add_argument("source", type=Path)
+    timing.add_argument("--spec", type=Path, help="timing YAML (default: <source>.timing.yaml)")
+    timing.add_argument("--format", choices=("markdown", "json"), default="markdown")
+    timing.add_argument("-o", "--output", type=Path)
+    timing.add_argument("--cycles", type=int, default=None)
+    timing.add_argument("--entry0", default=None, help="context 0 entry label or address")
+    timing.add_argument("--entry1", default=None, help="context 1 entry label or address")
+    timing.add_argument("--check", action="store_true", help="exit non-zero if any check fails")
+    timing.add_argument("--quiet", action="store_true", help="print only a one-line summary")
+    timing.set_defaults(func=cmd_timing)
+
     image = sub.add_parser("image", help="build a boot image without uploading it")
     image.add_argument("source", type=Path)
     image.add_argument("-o", "--output", type=Path)
@@ -218,7 +267,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         return args.func(args)
-    except (AsmError, IssError, FlashError) as exc:
+    except (AsmError, IssError, FlashError, TimingError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
 

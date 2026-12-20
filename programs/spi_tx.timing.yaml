@@ -1,0 +1,33 @@
+name: spi_tx
+signals:
+  sclk: {pin: 9, idle: 0}
+  mosi: {pin: 10, idle: 0}
+  cs: {pin: 11, idle: 1}
+constraints:
+  - type: period
+    label: SCLK bit period while CS is low
+    signal: sclk
+    polarity: rising
+    cycles: 26
+    tolerance: 0
+    gate: {signal: cs, level: 0}
+  - type: pulse_width
+    label: SCLK high phase
+    signal: sclk
+    level: 1
+    cycles: 12
+    tolerance: 0
+    gate: {signal: cs, level: 0}
+  - type: pulse_width
+    label: SCLK low phase
+    signal: sclk
+    level: 0
+    cycles: 14
+    tolerance: 0
+    gate: {signal: cs, level: 0}
+  - type: offset
+    label: CS assertion to first SCLK edge
+    from: {signal: cs, edge: falling}
+    to: {signal: sclk, edge: rising}
+    cycles: 26
+    tolerance: 0

@@ -19,6 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import janus_harness as H  # noqa: E402
 from agents.uart import UartAgent  # noqa: E402
 from janus.assembler import assemble_file  # noqa: E402
+from janus.timing import certify_file, line_level  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[1]
 
@@ -263,3 +264,54 @@ async def test_protocol_programs_lockstep(dut):
         )
         if name != "uart_tx.s":
             assert machine.all_halted(), f"{name} did not halt within {cycles} cycles"
+
+
+async def _capture_rtl_edges(dut, spec, cycles: int):
+    """Sample top-level pins once per clock and return per-signal edges."""
+    prev = None
+    edges = {name: [] for name in spec.signals}
+    for step in range(cycles):
+        pin_out = (int(dut.uio_out.value) << 16) | (int(dut.uo_out.value) << 8)
+        pin_dir = int(dut.uio_oe.value) << 16
+        levels = {
+            name: line_level(pin_out, pin_dir, signal)
+            for name, signal in spec.signals.items()
+        }
+        if prev is not None:
+            for name, level in levels.items():
+                if level != prev[name]:
+                    edges[name].append((step, level))
+        prev = levels
+        await ClockCycles(dut.clk, 1)
+    return edges
+
+
+@cocotb.test()
+async def test_timing_certificates_match_rtl(dut):
+    """ISS timing certificates predict the RTL pin edges cycle-for-cycle."""
+    cases = (
+        ("uart_tx.s", 0),
+        ("spi_tx.s", 0),
+        ("i2c_write.s", 0x03),
+    )
+    for name, uio_in in cases:
+        cert = certify_file(
+            REPO / "programs" / name,
+            REPO / "programs" / f"{name[:-2]}.timing.yaml",
+        )
+        assert cert.passed, f"{name}: certificate did not pass"
+        await H.start_program(dut, _program(name), uio_in=uio_in)
+        rtl_edges = await _capture_rtl_edges(dut, cert.spec, cert.cycles + 8)
+
+        def normalize(pairs):
+            base = pairs[0][0]
+            return [(cycle - base, level) for cycle, level in pairs]
+
+        for signal_name, iss_edges in cert.signals.items():
+            iss_pairs = [(edge.cycle, edge.level) for edge in iss_edges]
+            assert iss_pairs, f"{name}.{signal_name}: no ISS edges"
+            assert rtl_edges[signal_name], f"{name}.{signal_name}: no RTL edges"
+            assert normalize(rtl_edges[signal_name]) == normalize(iss_pairs), (
+                f"{name}.{signal_name}: RTL {normalize(rtl_edges[signal_name])} "
+                f"!= ISS {normalize(iss_pairs)}"
+            )

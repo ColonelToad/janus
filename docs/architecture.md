@@ -3,8 +3,9 @@
 Status: ISA v0.1, the host toolchain and the UART bootloader are implemented. The
 two-context RTL core, both SRAMs, the pin block and the loader are in place, the bootloader
 tests and lockstep simulation are green, and the 25 MHz hardened build meets timing. The
-UART, SPI and I2C firmware libraries are verified with independent pin-level agents, and a
-two-context UART <-> SPI bridge prototype moves bytes in both directions.
+UART, SPI and I2C firmware libraries are verified with independent pin-level agents, a
+two-context UART <-> SPI bridge prototype moves bytes in both directions, and `janus timing`
+emits machine-checkable timing certificates whose edge lists match the RTL.
 
 Target: 8x4 tiles (~1.0 mm²) on IHP SG13CMOS5L, using Tiny Tapeout's `ttihp27a` flow.
 
@@ -129,7 +130,10 @@ packet format is documented so any host can load a program.
   RTL/ISS lockstep.
 - `sw/janus/flash.py` — boot image builder and serial uploader (`pyserial` optional, only
   needed for uploads).
-- `sw/janus/__main__.py` — `asm`, `run`, `disasm`, `isa`, `image` and `flash` commands.
+- `sw/janus/timing.py` — timing-spec loader, edge extraction, constraint checker and
+  Markdown/JSON certificate generator; see [`docs/timing.md`](timing.md).
+- `sw/janus/__main__.py` — `asm`, `run`, `disasm`, `isa`, `image`, `flash` and `timing`
+  commands.
 - `programs/` — example firmware and protocol libraries (`programs/lib/`), documented in
   [`programs/README.md`](../programs/README.md).
 
@@ -147,9 +151,12 @@ it the right choice.
    RTL and ISS over long runs.
 4. **Protocol agents** — cocotb UART/SPI/I2C masters and slaves check the firmware against
    independent models; the bootloader already has a pin-level UART host model.
-5. **Gate-level simulation** — boot a smoke image over the UART pins, then rerun the
+5. **Timing certificates** — `janus timing` checks UART, SPI and I2C waveforms against
+   declarative cycle constraints; CI runs `--check` and the RTL edge-list comparison test
+   proves the certificates match simulation.
+6. **Gate-level simulation** — boot a smoke image over the UART pins, then rerun the
    protocol tests on the hardened netlist.
-6. **Tiny Tapeout precheck and GDS** — the sanctioned flow in GitHub Actions.
+7. **Tiny Tapeout precheck and GDS** — the sanctioned flow in GitHub Actions.
 
 Formal properties are optional and not on the critical path.
 

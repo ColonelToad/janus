@@ -5,8 +5,9 @@ Host-side toolchain.
 - `janus/isa.py` — loads `isa/isa.yaml` and exposes instruction/format tables
 - `janus/assembler.py` — two-pass assembler with labels, expressions, directives and aliases
 - `janus/iss.py` — cycle-accurate two-context instruction-set simulator
-- `janus/__main__.py` — `asm`, `run`, `disasm` and `isa` commands
-- `tests/` — pytest suites for the ISA, assembler and ISS
+- `janus/timing.py` — timing-spec checker and certificate generator (`janus timing`)
+- `janus/__main__.py` — `asm`, `run`, `disasm`, `isa`, `image`, `flash` and `timing` commands
+- `tests/` — pytest suites for the ISA, assembler, ISS and timing certificates
 
 The Python implementation is the reference toolchain. It integrates directly with cocotb
 and keeps the feedback loop short. A C++ or Rust component will only be added where a
@@ -18,6 +19,7 @@ Usage from the repository root:
 pip install -r sw/requirements.txt
 export PYTHONPATH=sw
 python -m janus run programs/hello.s
+python -m janus timing programs/uart_tx.s --check
 python -m pytest sw/tests
 ```
 

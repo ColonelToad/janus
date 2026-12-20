@@ -29,8 +29,9 @@ being baked into fixed UART/SPI/I2C blocks.
 
 The ISA is defined once in [`isa/isa.yaml`](../isa/isa.yaml) and drives the assembler, the
 instruction-set simulator, the RTL constants and the [ISA reference](isa.md). See
-[architecture.md](architecture.md) for the design and timing model and
-[boot.md](boot.md) for the loader packet format, error codes and host commands.
+[architecture.md](architecture.md) for the design and timing model,
+[boot.md](boot.md) for the loader packet format, error codes and host commands, and
+[timing.md](timing.md) for the machine-checkable timing certificates.
 
 ## How to test
 
@@ -51,11 +52,20 @@ program. See [`programs/README.md`](../programs/README.md) for the firmware matr
 PYTHONPATH=sw python -m janus flash programs/hello.s --port /dev/ttyUSB0
 ```
 
-Run the assembler and ISS tests:
+Run the assembler, ISS and timing-certificate tests:
 
 ```sh
 pip install -r sw/requirements.txt
 python -m pytest sw/tests
+```
+
+Generate a timing certificate for the UART, SPI or I2C example:
+
+```sh
+export PYTHONPATH=sw
+python -m janus timing programs/uart_tx.s --check
+python -m janus timing programs/spi_tx.s --check
+python -m janus timing programs/i2c_write.s --check
 ```
 
 Assemble and run an example:

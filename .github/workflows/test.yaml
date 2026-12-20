@@ -18,8 +18,16 @@ jobs:
       - name: Check generated ISA files are current
         run: python tools/gen_isa.py --check
 
-      - name: Run assembler and ISS tests
+      - name: Run assembler, ISS and timing-certificate tests
         run: python -m pytest sw/tests -q
+
+      - name: Check timing certificates
+        run: |
+          for spec in programs/*.timing.yaml; do
+            python -m janus timing "${spec%.timing.yaml}.s" --spec "$spec" --check --quiet
+          done
+        env:
+          PYTHONPATH: sw
 
       - name: Assemble the example programs
         run: |
