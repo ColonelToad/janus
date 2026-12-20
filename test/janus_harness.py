@@ -58,12 +58,13 @@ def find_memory(dut, keyword: str):
     return memory
 
 
-def load_image(dut, program: Program) -> None:
+def load_image(dut, program: Program, *, words: list[int] | None = None) -> None:
     """Preload instruction and data memory through the behavioural models."""
     imem = find_memory(dut, "imem")
     dmem = find_memory(dut, "dmem")
+    image = program.words if words is None else words
     for i in range(1024):
-        imem[i].value = program.words[i] if i < len(program.words) else 0
+        imem[i].value = image[i] if i < len(image) else 0
     for i in range(512):
         dmem[i].value = 0
 
@@ -91,7 +92,60 @@ def release_boot(dut) -> None:
         hold.value = 0
 
 
+async def wait_halted(dut, context: int = 0, *, timeout_cycles: int = 2000) -> None:
+    """Wait until the given context reaches HALT."""
+    for _ in range(timeout_cycles):
+        if rtl_state(dut)["halted"][context]:
+            return
+        await ClockCycles(dut.clk, 1)
+    raise AssertionError(f"context {context} did not halt within {timeout_cycles} cycles")
+
+
 _CLOCK_TASK = None
+
+
+async def start_program(
+    dut,
+    program: Program,
+    *,
+    entry0: int = 0,
+    entry1: int | None = None,
+    ui_in: int = 0,
+    uio_in: int = 0,
+    reset_cycles: int = 4,
+    settle_cycles: int = 2,
+) -> None:
+    """Reset, preload a program into SRAM and release the core.
+
+    This is the fast path for protocol tests: the program is loaded through
+    the behavioural SRAM models instead of the UART bootloader, and the
+    bootloader's hold register is dropped directly. Gate-level and
+    boot-path tests use the real UART loader instead.
+    """
+    start_clock(dut)
+    dut.ena.value = 1
+    dut.ui_in.value = ui_in & 0xFF
+    dut.uio_in.value = uio_in & 0xFF
+    dut.rst_n.value = 0
+    await ClockCycles(dut.clk, reset_cycles)
+    words = list(program.words)
+    if entry1 is None:
+        # Match program_to_image: park context 1 on an appended HALT so a
+        # single-context program does not run twice.
+        halt_word = (int(ISA.instructions["HALT"].opcode) & 0xFF) << 24
+        entry1 = len(words)
+        words.append(halt_word)
+    load_image(dut, program, words=words)
+    if entry0 != 0:
+        set_entry(dut, 0, entry0)
+    set_entry(dut, 1, entry1)
+    release_boot(dut)
+    dut.rst_n.value = 1
+    await ClockCycles(dut.clk, settle_cycles)
+
+
+async def start_program_source(dut, source: str, **kwargs) -> None:
+    await start_program(dut, assemble(source, ISA), **kwargs)
 
 
 def start_clock(dut, period_ns: int = 20) -> None:
@@ -171,9 +225,10 @@ async def run_lockstep(
     cycles: int = 200,
     entry1: int | None = 0,
     entry0: int = 0,
+    base_dir: str | Path | None = None,
 ) -> Machine:
     """Run `source` on RTL and ISS and assert the states stay identical."""
-    program = assemble(source, ISA)
+    program = assemble(source, ISA, base_dir=base_dir)
     machine = Machine(
         ISA, program, entry0=entry0, entry1=entry1, start_cycle=BOOT_DELAY
     )

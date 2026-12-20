@@ -10,8 +10,11 @@ be added after fabrication.
 > **Status:** ISA v0.1, assembler, cycle-accurate ISS, two-context RTL core, SRAM memories,
 > pin block and the UART bootloader with its host image/flash tooling are in place.
 > Lockstep simulation and the bootloader tests are green, and the first hardened 25 MHz
-> build meets timing. The protocol firmware library (UART, SPI, I2C) is the next milestone. Firmware can be loaded after reset over UART on `ui[0]`/`uo[0]`; see
-> [docs/boot.md](docs/boot.md) for the packet format and host commands.
+> build meets timing. The UART, SPI and I2C protocol firmware library is implemented and
+> verified against independent pin-level cocotb agents, and a two-context UART <-> SPI
+> bridge prototype moves bytes in both directions. Firmware can be loaded after reset over
+> UART on `ui[0]`/`uo[0]`; see [docs/boot.md](docs/boot.md) for the packet format and host
+> commands and [programs/README.md](programs/README.md) for the protocol pin/timing matrix.
 
 ## Target
 
@@ -33,7 +36,8 @@ be added after fabrication.
 - Per-pin direction control, 2-FF synchronizers and sticky edge detection
 - UART bootloader on `ui[0]`/`uo[0]` at 115200 baud: loads code and data into both SRAMs,
   checks a CRC-32, and can be re-entered from firmware via `BOOT_REQ`
-- Protocols are bit-banged in firmware, so no fixed protocol blocks are needed
+- Protocols are bit-banged in firmware, so no fixed protocol blocks are needed; UART, SPI
+  and I2C libraries and examples live in [`programs/`](programs/)
 
 Protocol targets: UART, SPI (modes 0-3), I2C (controller and target), PS/2, JTAG/SWD.
 Stretch goals: low-speed USB and 10BASE-T.
@@ -86,9 +90,10 @@ make WAVES=0         # same, without writing tb.fst (faster iteration)
 make SIM=verilator   # needs cocotb's supported Verilator version
 ```
 
-The cocotb suite drives the core, both SRAMs, the pin block and the bootloader through the
-real top-level pins: the boot tests send complete images on `ui_in[0]` and receive the
-loader's responses on `uo_out[0]`. The toolchain tests do not need a simulator. Gate-level
+The cocotb suite drives the core, both SRAMs, the pin block, the bootloader and the
+protocol firmware through the real top-level pins: the boot tests send complete images on
+`ui_in[0]` and receive the loader's responses on `uo_out[0]`, while the protocol tests use
+independent UART, SPI and I2C pin-level agents and a two-context UART <-> SPI bridge test. The toolchain tests do not need a simulator. Gate-level
 simulation is run by the `gds` workflow, which builds the netlist, then boots a smoke image
 over the same pins (`test/test_gl.py`).
 

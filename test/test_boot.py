@@ -17,7 +17,7 @@ from cocotb.triggers import ClockCycles
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import janus_harness as H  # noqa: E402
-import uart_host  # noqa: E402
+from agents.uart import UartAgent  # noqa: E402
 from janus.flash import MAGIC, build_image, program_to_image  # noqa: E402
 
 # Three instructions; program_to_image appends a HALT and points context 1 at it.
@@ -36,7 +36,7 @@ async def _start(dut):
     dut.rst_n.value = 0
     await ClockCycles(dut.clk, 4)
     dut.rst_n.value = 1
-    host = uart_host.UartHost(dut)
+    host = UartAgent(dut)
     await host.idle()
     return host
 

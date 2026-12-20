@@ -11,8 +11,9 @@ Usage::
 
 The assembler is deliberately small and dependency-free so that it can run in
 CI and inside cocotb tests. It supports labels, ``.org``, ``.equ``, ``.word``,
-``.align``, ``.space``, ``.fill`` and ``.string`` directives, plus the aliases
-declared in ``isa.yaml``.
+``.align``, ``.space``, ``.fill``, ``.string`` and ``.include`` directives,
+plus the aliases declared in ``isa.yaml``. Relative ``.include`` paths are
+resolved against the directory of the file containing the directive.
 """
 
 from __future__ import annotations
@@ -34,11 +35,23 @@ from .isa import ISA, sign_extend
 class AsmError(Exception):
     """Assembly failure with source location context."""
 
-    def __init__(self, message: str, line_no: int | None = None, text: str | None = None):
+    def __init__(
+        self,
+        message: str,
+        line_no: int | None = None,
+        text: str | None = None,
+        source_name: str | None = None,
+    ):
         self.message = message
         self.line_no = line_no
         self.text = text
-        location = f"line {line_no}: " if line_no is not None else ""
+        self.source_name = source_name
+        if source_name is not None and line_no is not None:
+            location = f"{source_name}:{line_no}: "
+        elif line_no is not None:
+            location = f"line {line_no}: "
+        else:
+            location = ""
         detail = f"\n    {text.strip()}" if text else ""
         super().__init__(f"{location}{message}{detail}")
 
@@ -49,6 +62,7 @@ class ListingEntry:
     value: int
     line_no: int
     source: str
+    file: str | None = None
 
 
 @dataclass
@@ -101,6 +115,7 @@ class _Statement:
     label: str | None
     mnemonic: str | None
     operands: list[str]
+    file: str | None = None
 
 
 # ---------------------------------------------------------------------------
@@ -228,25 +243,52 @@ def split_operands(text: str) -> list[str]:
 
 
 class Assembler:
-    def __init__(self, isa: ISA, *, source_name: str = "<asm>", check_size: bool = True):
+    def __init__(
+        self,
+        isa: ISA,
+        *,
+        source_name: str = "<asm>",
+        check_size: bool = True,
+        base_dir: str | Path | None = None,
+    ):
         self.isa = isa
         self.source_name = source_name
         self.check_size = check_size
+        self.base_dir = Path(base_dir) if base_dir is not None else None
         self.symbols: dict[str, int] = {}
         self.equates: dict[str, str] = {}
         self._resolving: set[str] = set()
+        self._included: set[Path] = set()
         self._statements: list[_Statement] = []
         self._max_pc = 0
 
     # -- public ----------------------------------------------------------
-    def assemble(self, source: str) -> Program:
-        self._parse(source)
+    def assemble(self, source: str, *, source_path: Path | None = None) -> Program:
+        self._parse(source, source_path=source_path)
         self._pass_one()
         return self._pass_two()
 
     # -- parsing ---------------------------------------------------------
-    def _parse(self, source: str) -> None:
+    def _parse(self, source: str, *, source_path: Path | None = None) -> None:
         self._statements = []
+        stack: list[Path] = []
+        if source_path is not None:
+            try:
+                stack.append(Path(source_path).resolve())
+            except OSError:
+                stack.append(Path(source_path))
+        self._parse_source(source, source_path, stack, 0)
+
+    def _parse_source(
+        self,
+        source: str,
+        source_path: Path | None,
+        include_stack: list[Path],
+        depth: int,
+    ) -> None:
+        if depth > 32:
+            raise AsmError(".include nesting too deep", source_name=str(source_path) if source_path else self.source_name)
+        file_label = str(source_path) if source_path is not None else self.source_name
         for line_no, raw in enumerate(source.splitlines(), start=1):
             text = _strip_comment(raw).rstrip()
             if not text.strip():
@@ -265,9 +307,77 @@ class Assembler:
                 mnemonic = parts[0]
                 if len(parts) > 1:
                     operands = split_operands(parts[1])
+            if mnemonic is not None and mnemonic.lower() == ".include":
+                if label is not None:
+                    self._statements.append(
+                        _Statement(
+                            line_no=line_no,
+                            text=text,
+                            label=label,
+                            mnemonic=None,
+                            operands=[],
+                            file=file_label,
+                        )
+                    )
+                self._parse_include(operands, line_no, text, source_path, include_stack, depth)
+                continue
             self._statements.append(
-                _Statement(line_no=line_no, text=text, label=label, mnemonic=mnemonic, operands=operands)
+                _Statement(
+                    line_no=line_no,
+                    text=text,
+                    label=label,
+                    mnemonic=mnemonic,
+                    operands=operands,
+                    file=file_label,
+                )
             )
+
+    def _parse_include(
+        self,
+        operands: list[str],
+        line_no: int,
+        text: str,
+        source_path: Path | None,
+        include_stack: list[Path],
+        depth: int,
+    ) -> None:
+        source_name = str(source_path) if source_path is not None else self.source_name
+        if len(operands) != 1:
+            raise AsmError(".include expects one quoted path", line_no, text, source_name=source_name)
+        try:
+            literal = ast.literal_eval(operands[0].strip())
+        except (SyntaxError, ValueError) as exc:
+            raise AsmError(f"bad .include path: {exc}", line_no, text, source_name=source_name) from exc
+        if not isinstance(literal, str) or not literal:
+            raise AsmError(".include expects a quoted path", line_no, text, source_name=source_name)
+
+        if source_path is not None:
+            base = source_path.parent
+        elif self.base_dir is not None:
+            base = self.base_dir
+        else:
+            base = Path.cwd()
+        target = Path(literal)
+        if not target.is_absolute():
+            target = base / target
+        try:
+            resolved = target.resolve()
+        except OSError:
+            resolved = target
+        if resolved in include_stack:
+            chain = " -> ".join(str(path) for path in [*include_stack, resolved])
+            raise AsmError(f"circular .include: {chain}", line_no, text, source_name=source_name)
+        if depth >= 32:
+            raise AsmError(".include nesting too deep", line_no, text, source_name=source_name)
+        if resolved in self._included:
+            return
+        self._included.add(resolved)
+        try:
+            included = resolved.read_text(encoding="utf-8")
+        except OSError as exc:
+            reason = exc.strerror or str(exc)
+            raise AsmError(f"cannot include {literal!r}: {reason}", line_no, text, source_name=source_name) from exc
+        self._parse_source(included, resolved, [*include_stack, resolved], depth + 1)
 
     def _expand_alias(self, mnemonic: str, operands: list[str], depth: int = 0) -> list[tuple[str, list[str]]]:
         if depth > 8:
@@ -487,7 +597,9 @@ class Assembler:
         if pc in words:
             raise AsmError(f"overlapping output at word {pc}", stmt.line_no, stmt.text)
         words[pc] = value
-        listing.append(ListingEntry(pc=pc, value=value, line_no=stmt.line_no, source=stmt.text))
+        listing.append(
+            ListingEntry(pc=pc, value=value, line_no=stmt.line_no, source=stmt.text, file=stmt.file)
+        )
 
     def _parse_reg(self, text: str, stmt: _Statement) -> int:
         text = text.strip()
@@ -546,15 +658,21 @@ class Assembler:
         return [int.from_bytes(padded[i : i + 4], "little") for i in range(0, len(padded), 4)]
 
 
-def assemble(source: str, isa: ISA, *, source_name: str = "<asm>", check_size: bool = True) -> Program:
-    return Assembler(isa, source_name=source_name, check_size=check_size).assemble(source)
+def assemble(
+    source: str,
+    isa: ISA,
+    *,
+    source_name: str = "<asm>",
+    check_size: bool = True,
+    base_dir: str | Path | None = None,
+) -> Program:
+    return Assembler(
+        isa, source_name=source_name, check_size=check_size, base_dir=base_dir
+    ).assemble(source)
 
 
 def assemble_file(path: str | Path, isa: ISA, *, check_size: bool = True) -> Program:
     path = Path(path)
-    return assemble(
-        path.read_text(encoding="utf-8"),
-        isa,
-        source_name=str(path),
-        check_size=check_size,
-    )
+    return Assembler(
+        isa, source_name=str(path), check_size=check_size, base_dir=path.parent
+    ).assemble(path.read_text(encoding="utf-8"), source_path=path)

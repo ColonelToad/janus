@@ -34,7 +34,7 @@ instruction-set simulator, the RTL constants and the [ISA reference](isa.md). Se
 
 ## How to test
 
-Run the cocotb suite (core, lockstep and bootloader tests):
+Run the cocotb suite (core, lockstep, bootloader, protocol and bridge tests):
 
 ```sh
 cd test
@@ -42,7 +42,9 @@ make
 ```
 
 The bootloader tests send framed images on `ui_in[0]` and read the `'K'`/`'N'` responses
-on `uo_out[0]`. To send an image to real hardware over a USB-UART adapter at 115200 8N1
+on `uo_out[0]`. The protocol tests drive UART on pins 0/8, SPI on pins 1/9/10/11 and I2C on
+`uio[0:1]` with independent pin-level agents, including a two-context UART <-> SPI bridge
+program. See [`programs/README.md`](../programs/README.md) for the firmware matrix. To send an image to real hardware over a USB-UART adapter at 115200 8N1
 (adapter TX to `ui[0]`, adapter RX to `uo[0]`, common ground):
 
 ```sh

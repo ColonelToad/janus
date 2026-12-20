@@ -133,3 +133,85 @@ def test_branch_range_rejected(isa):
 def test_program_too_large_rejected(isa):
     with pytest.raises(AsmError, match="instruction memory"):
         assemble(".org 1024\nNOP\n", isa)
+
+
+def test_include_relative_to_file(isa, tmp_path):
+    (tmp_path / "lib").mkdir()
+    (tmp_path / "lib" / "defs.inc").write_text(".equ VALUE, 7\n", encoding="utf-8")
+    main = tmp_path / "main.s"
+    main.write_text('.include "lib/defs.inc"\nLI r1, VALUE\nHALT\n', encoding="utf-8")
+    program = assemble_file(main, isa)
+    insn, fields = isa.decode_word(program.words[0])
+    assert insn.name == "LI"
+    assert fields["rd"] == 1
+    assert fields["imm16"] == 7
+
+
+def test_nested_include_relative_to_including_file(isa, tmp_path):
+    sub = tmp_path / "sub"
+    sub.mkdir()
+    (sub / "a.inc").write_text('.include "b.inc"\n.equ A, 1\n', encoding="utf-8")
+    (sub / "b.inc").write_text(".equ B, 2\n", encoding="utf-8")
+    main = tmp_path / "main.s"
+    main.write_text('.include "sub/a.inc"\nLI r1, A + B\nHALT\n', encoding="utf-8")
+    program = assemble_file(main, isa)
+    insn, fields = isa.decode_word(program.words[0])
+    assert insn.name == "LI"
+    assert fields["imm16"] == 3
+
+
+def test_include_defines_code_and_labels(isa, tmp_path):
+    (tmp_path / "code.inc").write_text("helper: NOP\nRET\n", encoding="utf-8")
+    main = tmp_path / "main.s"
+    main.write_text('.include "code.inc"\nJMP helper\n', encoding="utf-8")
+    program = assemble_file(main, isa)
+    assert program.symbols["helper"] == 0
+    names = [isa.decode_word(word)[0].name for word in program.words]
+    assert names == ["NOP", "JR", "JMP"]
+
+
+def test_include_from_string_uses_base_dir(isa, tmp_path):
+    (tmp_path / "vals.inc").write_text(".equ X, 5\n", encoding="utf-8")
+    program = assemble('.include "vals.inc"\nLI r1, X\nHALT\n', isa, base_dir=tmp_path)
+    insn, fields = isa.decode_word(program.words[0])
+    assert insn.name == "LI"
+    assert fields["imm16"] == 5
+
+
+def test_include_missing_file_rejected(isa, tmp_path):
+    main = tmp_path / "main.s"
+    main.write_text('.include "missing.inc"\n', encoding="utf-8")
+    with pytest.raises(AsmError, match="cannot include") as excinfo:
+        assemble_file(main, isa)
+    message = str(excinfo.value)
+    assert "missing.inc" in message
+    assert str(main) in message
+
+
+def test_include_cycle_rejected(isa, tmp_path):
+    (tmp_path / "a.inc").write_text('.include "b.inc"\n', encoding="utf-8")
+    (tmp_path / "b.inc").write_text('.include "a.inc"\n', encoding="utf-8")
+    main = tmp_path / "main.s"
+    main.write_text('.include "a.inc"\n', encoding="utf-8")
+    with pytest.raises(AsmError, match=r"circular \.include"):
+        assemble_file(main, isa)
+
+
+def test_include_once_deduplicates_shared_files(isa, tmp_path):
+    (tmp_path / "io.inc").write_text(".equ BASE, 0x8000\n", encoding="utf-8")
+    (tmp_path / "a.inc").write_text(
+        '.include "io.inc"\n.equ A, BASE + 1\n', encoding="utf-8"
+    )
+    (tmp_path / "b.inc").write_text(
+        '.include "io.inc"\n.equ B, BASE + 2\n', encoding="utf-8"
+    )
+    main = tmp_path / "main.s"
+    main.write_text(
+        '.include "a.inc"\n.include "b.inc"\nLI r1, A\nLI r2, B\nHALT\n',
+        encoding="utf-8",
+    )
+    program = assemble_file(main, isa)
+    assert [isa.decode_word(word)[1]["imm16"] for word in program.words[:2]] == [
+        0x8001,
+        0x8002,
+    ]

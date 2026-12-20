@@ -59,7 +59,7 @@ TOPLEVEL = tb
 ifeq ($(GATES),yes)
 COCOTB_TEST_MODULES = test_gl
 else
-COCOTB_TEST_MODULES = test,test_boot
+COCOTB_TEST_MODULES = test,test_boot,test_protocols,test_bridge
 endif
 
 # include cocotb's make rules to take care of the simulator setup

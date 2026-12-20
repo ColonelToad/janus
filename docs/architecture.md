@@ -3,7 +3,8 @@
 Status: ISA v0.1, the host toolchain and the UART bootloader are implemented. The
 two-context RTL core, both SRAMs, the pin block and the loader are in place, the bootloader
 tests and lockstep simulation are green, and the 25 MHz hardened build meets timing. The
-protocol firmware library is the next milestone.
+UART, SPI and I2C firmware libraries are verified with independent pin-level agents, and a
+two-context UART <-> SPI bridge prototype moves bytes in both directions.
 
 Target: 8x4 tiles (~1.0 mm²) on IHP SG13CMOS5L, using Tiny Tapeout's `ttihp27a` flow.
 
@@ -129,7 +130,8 @@ packet format is documented so any host can load a program.
 - `sw/janus/flash.py` — boot image builder and serial uploader (`pyserial` optional, only
   needed for uploads).
 - `sw/janus/__main__.py` — `asm`, `run`, `disasm`, `isa`, `image` and `flash` commands.
-- `programs/` — example firmware, starting with `hello.s` and `two_contexts.s`.
+- `programs/` — example firmware and protocol libraries (`programs/lib/`), documented in
+  [`programs/README.md`](../programs/README.md).
 
 Python is used where iteration speed and cocotb integration dominate. C++ or Rust will
 only be introduced if a specific tool needs the performance or an existing library makes
