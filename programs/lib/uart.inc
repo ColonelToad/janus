@@ -4,7 +4,7 @@
 ;
 ; One context issues every other cycle, so every WAITREL from one context has
 ; an even effective duration. A nominal 217-cycle bit cannot be produced by a
-; single context; this library uses 218 cycles (114678 baud, +0.42% error),
+; single context; this library uses 218 cycles (114678 baud, -0.45% error),
 ; which is well inside the +/-2% UART tolerance.
 ;
 ; Register ABI:

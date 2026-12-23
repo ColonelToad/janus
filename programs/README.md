@@ -26,7 +26,7 @@ tests measure the resulting waveforms.
 
 | Protocol | Pins | Format / mode | Firmware timing | Example | Evidence |
 |---|---|---|---|---|---|
-| UART | RX = pin 0 (`ui_in[0]`), TX = pin 8 (`uo_out[0]`) | 8N1, LSB first | 218 cycles/bit = 114,678 baud (+0.42% vs 115,200); 10-bit frame 2180 cycles | `uart_tx.s`, `uart_echo.s` | `test_uart_tx_banner`, `test_uart_echo`, `test_uart_tx_bit_timing`, `test_uart_echo_baud_tolerance` |
+| UART | RX = pin 0 (`ui_in[0]`), TX = pin 8 (`uo_out[0]`) | 8N1, LSB first | 218 cycles/bit = 114,678 baud (-0.45% vs 115,200); 10-bit frame 2180 cycles | `uart_tx.s`, `uart_echo.s` | `test_uart_tx_banner`, `test_uart_echo`, `test_uart_tx_bit_timing`, `test_uart_echo_baud_tolerance` |
 | SPI | SCLK = pin 9 (`uo_out[1]`), MOSI = pin 10 (`uo_out[2]`), CS = pin 11 (`uo_out[3]`), MISO = pin 1 (`ui_in[1]`) | Mode 0 (CPOL=0, CPHA=0), MSB first | 26 cycles/bit = 961,538 Hz; SCLK high 12, low 14; CS setup 26 cycles | `spi_tx.s` | `test_spi_tx_and_rx`, `test_spi_bit_timing` |
 | I2C | SCL = pin 16 (`uio[0]`), SDA = pin 17 (`uio[1]`) | 7-bit address, controller write/read, repeated START, ACK/NACK | 62 cycles/bit = 403,226 Hz; SCL low 32, high 30; SDA changes 12 cycles after SCL falls, sampled 14 after it rises | `i2c_write.s`, `i2c_read.s` | `test_i2c_write`, `test_i2c_read`, `test_i2c_write_nack`, `test_i2c_bit_timing` |
 | UART <-> SPI bridge | UART pins plus SPI pins | Two contexts, shared-memory rings | UART 218 cycles/bit; SPI 26 cycles/bit | `bridge_uart_spi.s` | `test_bridge_uart_spi_one_byte`, `test_bridge_uart_spi_multibyte`, `test_bridge_uart_spi_sixteen_bytes`, `test_bridge_reset_mid_transfer`, `test_bridge_uart_to_spi_ring_full` |

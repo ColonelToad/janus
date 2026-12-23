@@ -31,6 +31,7 @@ The ISA is defined once in [`isa/isa.yaml`](../isa/isa.yaml) and drives the asse
 instruction-set simulator, the RTL constants and the [ISA reference](isa.md). See
 [architecture.md](architecture.md) for the design and timing model,
 [role-fluid.md](role-fluid.md) for the bridge, workbench and supervisor modes,
+[case-study.md](case-study.md) for the one-page overview and evidence summary,
 [boot.md](boot.md) for the loader packet format, error codes and host commands, and
 [timing.md](timing.md) for the checkable timing certificates, contract/witness/checker
 model and verification command.

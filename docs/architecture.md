@@ -179,8 +179,9 @@ it the right choice.
    without rerunning the ISS, rejects tampering, binds the assembled image digest and is
    exercised in CI. The RTL edge-list comparison test matches the certificates against
    simulation pins.
-7. **Gate-level simulation** — boot a smoke image over the UART pins, then rerun the
-   protocol tests on the hardened netlist.
+7. **Gate-level simulation** — boot a smoke image over the UART pins on the hardened
+   netlist and check its pin outputs. Protocol and role tests run at RTL; the gate-level
+   flow is a boot smoke test, not a full protocol rerun.
 8. **Tiny Tapeout precheck and GDS** — the sanctioned flow in GitHub Actions.
 
 Formal properties are optional and not on the critical path.
@@ -194,13 +195,15 @@ violating path started at the same instruction-register bit and ended in the fet
 register-file write data, so the bottleneck is the single-cycle path through decode, the
 register-file read mux, the ALU/branch logic and the PC adder.
 
-The hardened build therefore runs at 40 ns (25 MHz), which leaves about 12 ns of margin at the
-slow corner and is still two orders of magnitude faster than the protocol bit rates in the
-MVP (115200 baud UART, 1 MHz SPI, 400 kHz I2C). Reaching 50 MHz needs a decode pipeline stage,
-which also brings load-use forwarding back into the ISS model; that is a post-MVP change.
+The hardened build therefore runs at 40 ns (25 MHz). In the accepted GDS run the slow
+corner reports +9.11 ns setup slack and +0.64 ns hold slack with no setup or hold
+violations, and the slow-corner Fmax estimate is 40.78 MHz. The MVP firmware uses 218
+cycles per UART bit, 26 per SPI bit and 62 per I2C bit (about 115 kbaud, 0.96 MHz and
+0.40 MHz respectively). Reaching 50 MHz needs a decode pipeline stage, which also brings
+load-use forwarding back into the ISS model; that is a post-MVP change.
 
 ## Open decisions
 
-- Submission case-study format and final artifact links.
+- Final freeze commit and submission artifact links.
 - Whether to add a role-level contract checked by the same certificate mechanism.
 - Post-freeze protocol firmware only if time remains after the case study and submission.
