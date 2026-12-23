@@ -28,6 +28,7 @@ absolute deviation from the nominal value; slack is ``tolerance - |error|``.
 
 from __future__ import annotations
 
+import hashlib
 import json
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -40,6 +41,7 @@ from .isa import default_isa
 from .iss import Machine, PinChange
 
 CONSTRAINT_TYPES = {"grid", "period", "pulse_width", "offset", "frame"}
+CERTIFICATE_FORMAT = "janus-certificate/v2"
 
 
 class TimingError(Exception):
@@ -110,21 +112,36 @@ class Certificate:
     signals: dict[str, list[Edge]]
     instructions: list[dict[str, Any]]
     spec: TimingSpec
+    format: str = CERTIFICATE_FORMAT
+    isa_version: str = ""
+    image_sha256: str = ""
+    contract_sha256: str = ""
 
     def to_dict(self) -> dict[str, Any]:
+        contract = spec_to_dict(self.spec)
         return {
+            "format": self.format,
             "name": self.name,
             "program": self.program,
-            "cycles": self.cycles,
-            "halted": self.halted,
+            "isa_version": self.isa_version,
+            "image_sha256": self.image_sha256,
+            "contract_sha256": self.contract_sha256,
+            "contract": contract,
+            "witness": {
+                "cycles": self.cycles,
+                "halted": self.halted,
+                "signals": {
+                    name: [
+                        {"cycle": edge.cycle, "level": edge.level}
+                        for edge in edges
+                    ]
+                    for name, edges in self.signals.items()
+                },
+                "instructions": self.instructions,
+            },
             "passed": self.passed,
             "min_slack": self.min_slack,
-            "constraints": [check.to_dict() for check in self.checks],
-            "signals": {
-                name: [{"cycle": edge.cycle, "level": edge.level} for edge in edges]
-                for name, edges in self.signals.items()
-            },
-            "instructions": self.instructions,
+            "checks": [check.to_dict() for check in self.checks],
         }
 
     def to_json(self) -> str:
@@ -134,7 +151,14 @@ class Certificate:
         lines: list[str] = []
         lines.append(f"# Timing certificate: {self.name}")
         lines.append("")
+        lines.append(f"- Format: `{self.format}`")
         lines.append(f"- Program: `{self.program}`")
+        if self.isa_version:
+            lines.append(f"- ISA: JANUS v{self.isa_version}")
+        if self.image_sha256:
+            lines.append(f"- Image SHA-256: `{self.image_sha256}`")
+        if self.contract_sha256:
+            lines.append(f"- Contract SHA-256: `{self.contract_sha256}`")
         lines.append("- Reference model: JANUS cycle-accurate ISS")
         lines.append(f"- Simulated cycles: {self.cycles}")
         lines.append(f"- Halted: {'yes' if self.halted else 'no'}")
@@ -176,6 +200,18 @@ class Certificate:
                 f"| {event['cycle']} | {event['context']} | "
                 f"0x{event['pc']:04x} | {event['mnemonic']} |"
             )
+        lines.append("")
+        lines.append("## Verification")
+        lines.append("")
+        lines.append(
+            "Verify this JSON certificate without rerunning the ISS:\n"
+            "`python -m janus timing --verify certificate.json "
+            "--source program.s --quiet`. "
+            "The checker re-evaluates the embedded contract against the embedded "
+            "witness and rejects stored verdicts or edges that disagree, and (with "
+            "`--source`) binds the certificate to the assembled image digest. This is "
+            "finite-trace evidence, not a formal proof."
+        )
         lines.append("")
         return "\n".join(lines)
 
@@ -265,6 +301,35 @@ def parse_spec(data: dict[str, Any], *, source: Path | None = None) -> TimingSpe
             raise TimingError(f"{name}: constraint {index} needs a signal")
         constraints.append(constraint)
     return TimingSpec(name=name, signals=signals, constraints=constraints, source=source)
+
+
+def spec_to_dict(spec: TimingSpec) -> dict[str, Any]:
+    """Return the canonical, JSON-serializable contract for a timing spec."""
+    signals: dict[str, Any] = {}
+    for name, signal in spec.signals.items():
+        entry: dict[str, Any] = {"pin": signal.pin}
+        if signal.open_drain:
+            entry["open_drain"] = True
+        if signal.idle is not None:
+            entry["idle"] = signal.idle
+        signals[name] = entry
+    return {
+        "name": spec.name,
+        "signals": signals,
+        "constraints": [dict(constraint) for constraint in spec.constraints],
+    }
+
+
+def _canonical_json(value: Any) -> str:
+    return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
+
+
+def _sha256_hex(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def _contract_sha256(contract: dict[str, Any]) -> str:
+    return _sha256_hex(_canonical_json(contract).encode("utf-8"))
 
 
 # ---------------------------------------------------------------------------
@@ -749,6 +814,8 @@ def certify_machine(
     cycles: int | None = None,
     entry0: int = 0,
     entry1: int | None = None,
+    isa_version: str = "",
+    image_sha256: str = "",
 ) -> Certificate:
     machine.run(cycles)
     edges = extract_edges(machine, spec)
@@ -775,6 +842,9 @@ def certify_machine(
         signals=edges,
         instructions=instructions,
         spec=spec,
+        isa_version=isa_version,
+        image_sha256=image_sha256,
+        contract_sha256=_contract_sha256(spec_to_dict(spec)),
     )
 
 
@@ -817,4 +887,201 @@ def certify_file(
         spec,
         program=str(source_path),
         cycles=cycles,
+        isa_version=isa.version,
+        image_sha256=_sha256_hex(program.to_bytes()),
     )
+
+
+# ---------------------------------------------------------------------------
+# certificate verification
+# ---------------------------------------------------------------------------
+#
+# Verification does not rerun the ISS. It trusts only the embedded contract
+# and witness, re-evaluates every constraint from the witness edge lists, and
+# rejects any certificate whose stored verdicts disagree with the recomputed
+# ones. If a source file is supplied, the assembled image digest must also
+# match. This is a finite-trace check, not a formal proof.
+
+
+def _verify_edges(
+    spec: TimingSpec, raw_signals: Any, cycles: int
+) -> dict[str, list[Edge]]:
+    if not isinstance(raw_signals, dict):
+        raise TimingError("certificate witness signals must be a mapping")
+    expected = set(spec.signals)
+    actual = set(raw_signals)
+    if actual != expected:
+        raise TimingError(
+            "certificate witness signals do not match the contract: "
+            f"expected {sorted(expected)}, got {sorted(actual)}"
+        )
+    edges_by_signal: dict[str, list[Edge]] = {}
+    for name in sorted(expected):
+        raw_edges = raw_signals[name]
+        if not isinstance(raw_edges, list):
+            raise TimingError(f"certificate witness signal {name!r} must be a list")
+        edges: list[Edge] = []
+        previous_cycle: int | None = None
+        previous_level: int | None = None
+        for index, raw in enumerate(raw_edges):
+            if not isinstance(raw, dict):
+                raise TimingError(f"certificate edge {name}[{index}] must be a mapping")
+            cycle = _as_int(raw.get("cycle"), f"certificate edge {name}[{index}].cycle")
+            level = _as_int(raw.get("level"), f"certificate edge {name}[{index}].level")
+            if level not in (0, 1):
+                raise TimingError(f"certificate edge {name}[{index}].level must be 0 or 1")
+            if cycle < 0 or cycle > cycles:
+                raise TimingError(
+                    f"certificate edge {name}[{index}] cycle {cycle} is outside 0..{cycles}"
+                )
+            if previous_cycle is not None and cycle <= previous_cycle:
+                raise TimingError(
+                    f"certificate edges for {name} are not strictly increasing in cycle"
+                )
+            if previous_level is not None and level == previous_level:
+                raise TimingError(
+                    f"certificate edges for {name} do not alternate levels"
+                )
+            edges.append(Edge(cycle, level))
+            previous_cycle = cycle
+            previous_level = level
+        edges_by_signal[name] = edges
+    return edges_by_signal
+
+
+def _verify_instructions(raw_instructions: Any, cycles: int) -> list[dict[str, Any]]:
+    if not isinstance(raw_instructions, list):
+        raise TimingError("certificate witness instructions must be a list")
+    instructions: list[dict[str, Any]] = []
+    for index, raw in enumerate(raw_instructions):
+        if not isinstance(raw, dict):
+            raise TimingError(f"certificate instruction {index} must be a mapping")
+        cycle = _as_int(raw.get("cycle"), f"certificate instruction {index}.cycle")
+        context = _as_int(raw.get("context"), f"certificate instruction {index}.context")
+        pc = _as_int(raw.get("pc"), f"certificate instruction {index}.pc")
+        mnemonic = raw.get("mnemonic")
+        if not isinstance(mnemonic, str):
+            raise TimingError(f"certificate instruction {index}.mnemonic must be a string")
+        if cycle < 0 or cycle > cycles or context < 0 or pc < 0:
+            raise TimingError(f"certificate instruction {index} has an invalid cycle/context/PC")
+        instructions.append(
+            {"cycle": cycle, "context": context, "pc": pc, "mnemonic": mnemonic}
+        )
+    return instructions
+
+
+def verify_certificate_dict(
+    payload: Any,
+    *,
+    source: str | Path | None = None,
+) -> Certificate:
+    """Verify a certificate mapping from its contract and witness."""
+    if not isinstance(payload, dict):
+        raise TimingError("certificate must be a JSON object")
+    if payload.get("format") != CERTIFICATE_FORMAT:
+        raise TimingError(
+            f"unsupported certificate format {payload.get('format')!r}; "
+            f"expected {CERTIFICATE_FORMAT!r}"
+        )
+    name = payload.get("name")
+    if not isinstance(name, str) or not name:
+        raise TimingError("certificate name must be a non-empty string")
+    program = payload.get("program")
+    if not isinstance(program, str):
+        raise TimingError("certificate program must be a string")
+    isa_version = payload.get("isa_version")
+    isa = default_isa()
+    if not isinstance(isa_version, str) or not isa_version:
+        raise TimingError("certificate is missing its ISA version")
+    if isa_version != isa.version:
+        raise TimingError(
+            f"certificate ISA version {isa_version!r} does not match tool ISA {isa.version!r}"
+        )
+    image_sha256 = payload.get("image_sha256")
+    if (
+        not isinstance(image_sha256, str)
+        or len(image_sha256) != 64
+        or any(ch not in "0123456789abcdef" for ch in image_sha256)
+    ):
+        raise TimingError("certificate image_sha256 must be a lowercase SHA-256 hex digest")
+
+    contract = payload.get("contract")
+    if not isinstance(contract, dict):
+        raise TimingError("certificate is missing its embedded contract")
+    spec = parse_spec(contract)
+    canonical_contract = spec_to_dict(spec)
+    if contract != canonical_contract:
+        raise TimingError("certificate contract is not in canonical form")
+    contract_sha256 = payload.get("contract_sha256")
+    expected_contract_sha = _contract_sha256(canonical_contract)
+    if contract_sha256 != expected_contract_sha:
+        raise TimingError("certificate contract digest does not match the embedded contract")
+    if name != spec.name:
+        raise TimingError("certificate name does not match the embedded contract")
+
+    if source is not None:
+        program_obj = assemble_file(Path(source), isa)
+        source_digest = _sha256_hex(program_obj.to_bytes())
+        if source_digest != image_sha256:
+            raise TimingError(
+                f"source image digest {source_digest} does not match certificate {image_sha256}"
+            )
+
+    witness = payload.get("witness")
+    if not isinstance(witness, dict):
+        raise TimingError("certificate is missing its witness")
+    cycles = _as_int(witness.get("cycles"), "certificate witness cycles")
+    if cycles < 0:
+        raise TimingError("certificate witness cycles must be non-negative")
+    halted = witness.get("halted")
+    if not isinstance(halted, bool):
+        raise TimingError("certificate witness halted must be a boolean")
+    edges_by_signal = _verify_edges(spec, witness.get("signals"), cycles)
+    instructions = _verify_instructions(witness.get("instructions"), cycles)
+
+    checks = evaluate(spec, edges_by_signal, horizon=cycles)
+    min_slack = min((check.slack for check in checks if check.slack is not None), default=None)
+    passed = bool(checks) and all(check.passed for check in checks)
+
+    stated_checks = payload.get("checks")
+    if not isinstance(stated_checks, list):
+        raise TimingError("certificate checks must be a list")
+    if stated_checks != [check.to_dict() for check in checks]:
+        raise TimingError("certificate checks do not match the embedded contract and witness")
+    if payload.get("passed") is not passed:
+        raise TimingError("certificate pass/fail verdict does not match its checks")
+    stated_slack = payload.get("min_slack")
+    if stated_slack != min_slack:
+        raise TimingError("certificate worst slack does not match its checks")
+
+    return Certificate(
+        name=name,
+        program=program,
+        cycles=cycles,
+        halted=halted,
+        passed=passed,
+        min_slack=min_slack,
+        checks=checks,
+        signals=edges_by_signal,
+        instructions=instructions,
+        spec=spec,
+        isa_version=isa_version,
+        image_sha256=image_sha256,
+        contract_sha256=expected_contract_sha,
+    )
+
+
+def verify_certificate_file(
+    path: str | Path, *, source: str | Path | None = None
+) -> Certificate:
+    """Load and verify a JSON certificate, optionally binding it to a source."""
+    path = Path(path)
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError as exc:
+        raise TimingError(f"cannot read certificate {path}: {exc}") from exc
+    try:
+        payload = json.loads(text)
+    except json.JSONDecodeError as exc:
+        raise TimingError(f"invalid JSON certificate {path}: {exc}") from exc
+    return verify_certificate_dict(payload, source=source)

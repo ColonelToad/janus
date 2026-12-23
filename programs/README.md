@@ -37,9 +37,13 @@ I2C is open-drain: `PIN_OUT` bits 16/17 stay zero, `PIN_DIR` bit = 1 pulls the
 line low and bit = 0 releases it to the external pull-ups.
 
 Timing certificates live next to the examples (`*.timing.yaml`). Generate one
-with `python -m janus timing programs/uart_tx.s --check`; see
-[`docs/timing.md`](../docs/timing.md) for the schema and the full constraint
-list. CI runs `--check` for every spec, and `test_timing_certificates_match_rtl`
+with `python -m janus timing programs/uart_tx.s --check`; to get a portable artifact,
+write JSON with `--format json -o uart.cert.json` and verify it with
+`python -m janus timing --verify uart.cert.json --source programs/uart_tx.s --quiet`.
+The certificate embeds a contract and finite witness trace and the verifier
+recomputes every check without rerunning the ISS; see
+[`docs/timing.md`](../docs/timing.md) for the schema, verification rules and scope.
+CI both checks and verifies every spec, and `test_timing_certificates_match_rtl`
 asserts that the RTL pin edges match the ISS certificate.
 
 `test_protocol_programs_lockstep` also runs `uart_tx.s`, `spi_tx.s` and

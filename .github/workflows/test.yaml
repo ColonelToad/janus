@@ -21,10 +21,14 @@ jobs:
       - name: Run assembler, ISS and timing-certificate tests
         run: python -m pytest sw/tests -q
 
-      - name: Check timing certificates
+      - name: Check and verify timing certificates
         run: |
           for spec in programs/*.timing.yaml; do
-            python -m janus timing "${spec%.timing.yaml}.s" --spec "$spec" --check --quiet
+            source="${spec%.timing.yaml}.s"
+            name="$(basename "${spec%.timing.yaml}")"
+            python -m janus timing "$source" --spec "$spec" --check --quiet
+            python -m janus timing "$source" --spec "$spec" --format json -o "/tmp/$name.cert.json"
+            python -m janus timing --verify "/tmp/$name.cert.json" --source "$source" --quiet
           done
         env:
           PYTHONPATH: sw

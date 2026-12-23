@@ -32,7 +32,8 @@ instruction-set simulator, the RTL constants and the [ISA reference](isa.md). Se
 [architecture.md](architecture.md) for the design and timing model,
 [role-fluid.md](role-fluid.md) for the bridge, workbench and supervisor modes,
 [boot.md](boot.md) for the loader packet format, error codes and host commands, and
-[timing.md](timing.md) for the machine-checkable timing certificates.
+[timing.md](timing.md) for the checkable timing certificates, contract/witness/checker
+model and verification command.
 
 ## How to test
 
@@ -63,13 +64,15 @@ pip install -r sw/requirements.txt
 python -m pytest sw/tests
 ```
 
-Generate a timing certificate for the UART, SPI or I2C example:
+Generate a timing certificate for the UART, SPI or I2C example and verify it:
 
 ```sh
 export PYTHONPATH=sw
 python -m janus timing programs/uart_tx.s --check
 python -m janus timing programs/spi_tx.s --check
 python -m janus timing programs/i2c_write.s --check
+python -m janus timing programs/uart_tx.s --format json -o /tmp/uart.cert.json
+python -m janus timing --verify /tmp/uart.cert.json --source programs/uart_tx.s --quiet
 ```
 
 Assemble and run an example:

@@ -1,10 +1,19 @@
+import copy
 import json
 from pathlib import Path
 
 import pytest
 
 from janus.__main__ import main
-from janus.timing import Edge, TimingError, certify_file, evaluate, parse_spec
+from janus.timing import (
+    Edge,
+    TimingError,
+    certify_file,
+    evaluate,
+    parse_spec,
+    verify_certificate_dict,
+    verify_certificate_file,
+)
 
 REPO = Path(__file__).resolve().parents[2]
 
@@ -199,11 +208,98 @@ def test_real_program_certificates_pass(name):
     assert all(check.samples > 0 for check in certificate.checks)
     assert certificate.signals
     payload = json.loads(certificate.to_json())
+    assert payload["format"] == "janus-certificate/v2"
+    assert payload["name"] == name
     assert payload["passed"] is True
-    assert len(payload["constraints"]) == len(certificate.checks)
+    assert payload["contract"]["name"] == name
+    assert payload["contract_sha256"] == certificate.contract_sha256
+    assert payload["image_sha256"] == certificate.image_sha256
+    assert len(payload["checks"]) == len(certificate.checks)
+    assert payload["witness"]["cycles"] == certificate.cycles
     markdown = certificate.to_markdown()
     assert "Result: **PASS**" in markdown
     assert "## Signal edges" in markdown
+    assert "## Verification" in markdown
+
+
+def test_certificate_verifies_without_source_and_with_source(tmp_path, capsys):
+    source = REPO / "programs" / "uart_tx.s"
+    spec = REPO / "programs" / "uart_tx.timing.yaml"
+    certificate = certify_file(source, spec)
+    path = tmp_path / "uart_tx.cert.json"
+    path.write_text(certificate.to_json(), encoding="utf-8")
+
+    # Self-contained check: no ISS run, no source file needed.
+    self_contained = verify_certificate_file(path)
+    assert self_contained.to_json() == certificate.to_json()
+    # Source binding: assembled image digest must match.
+    verified = verify_certificate_file(path, source=source)
+    assert verified.passed and verified.min_slack == 0
+    assert verified.contract_sha256 == certificate.contract_sha256
+    assert verified.image_sha256 == certificate.image_sha256
+
+    assert main(
+        ["timing", "--verify", str(path), "--source", str(source), "--quiet"]
+    ) == 0
+    out = capsys.readouterr().out
+    assert "uart_tx: VERIFIED PASS" in out
+    assert "min slack 0" in out
+
+
+def test_verifier_rejects_tampering_and_wrong_source(tmp_path, capsys):
+    source = REPO / "programs" / "uart_tx.s"
+    spec = REPO / "programs" / "uart_tx.timing.yaml"
+    base = json.loads(certify_file(source, spec).to_json())
+
+    # Changing a witness edge invalidates the stored check results.
+    tampered = copy.deepcopy(base)
+    tampered["witness"]["signals"]["tx"][1]["cycle"] += 1
+    with pytest.raises(TimingError, match="checks do not match"):
+        verify_certificate_dict(tampered)
+    bad_path = tmp_path / "tampered.cert.json"
+    bad_path.write_text(json.dumps(tampered), encoding="utf-8")
+    assert main(
+        ["timing", "--verify", str(bad_path), "--source", str(source), "--quiet"]
+    ) == 1
+    assert "checks do not match" in capsys.readouterr().err
+
+    # Non-alternating edges are rejected structurally.
+    tampered = copy.deepcopy(base)
+    tampered["witness"]["signals"]["tx"][1]["level"] = tampered["witness"]["signals"]["tx"][0]["level"]
+    with pytest.raises(TimingError, match="alternate levels"):
+        verify_certificate_dict(tampered)
+
+    # A stored verdict or per-check result cannot simply be edited.
+    tampered = copy.deepcopy(base)
+    tampered["passed"] = False
+    with pytest.raises(TimingError, match="pass/fail verdict"):
+        verify_certificate_dict(tampered)
+    tampered = copy.deepcopy(base)
+    tampered["checks"][0]["slack"] = 99
+    with pytest.raises(TimingError, match="checks do not match"):
+        verify_certificate_dict(tampered)
+
+    # Changing the contract without updating its digest is caught.
+    tampered = copy.deepcopy(base)
+    tampered["contract"]["constraints"][0]["period"] = 999
+    with pytest.raises(TimingError, match="contract digest"):
+        verify_certificate_dict(tampered)
+
+    # The image digest binds a certificate to the assembled source.
+    tampered = copy.deepcopy(base)
+    tampered["image_sha256"] = "0" * 64
+    with pytest.raises(TimingError, match="source image digest"):
+        verify_certificate_dict(tampered, source=source)
+    path = tmp_path / "uart_tx.cert.json"
+    path.write_text(json.dumps(base), encoding="utf-8")
+    with pytest.raises(TimingError, match="source image digest"):
+        verify_certificate_file(path, source=REPO / "programs" / "spi_tx.s")
+
+    # Wrong certificate format is rejected.
+    tampered = copy.deepcopy(base)
+    tampered["format"] = "janus-certificate/v1"
+    with pytest.raises(TimingError, match="unsupported certificate format"):
+        verify_certificate_dict(tampered)
 
 
 def test_certificate_is_deterministic():
@@ -214,7 +310,7 @@ def test_certificate_is_deterministic():
     assert first.to_json() == second.to_json()
 
 
-def test_broken_timing_constant_fails_cli(tmp_path):
+def test_broken_timing_constant_fails_cli(tmp_path, capsys):
     # Copy the UART example with one library constant deliberately broken.
     lib = tmp_path / "lib"
     lib.mkdir()
@@ -240,6 +336,14 @@ def test_broken_timing_constant_fails_cli(tmp_path):
     assert certificate.min_slack is not None and certificate.min_slack < 0
 
     assert main(["timing", str(source), "--spec", str(spec), "--check", "--quiet"]) == 1
+    # A valid certificate of a failing program still verifies its own claim.
+    path = tmp_path / "broken.cert.json"
+    path.write_text(certificate.to_json(), encoding="utf-8")
+    verified = verify_certificate_file(path, source=source)
+    assert not verified.passed and verified.min_slack == certificate.min_slack
+    assert main(
+        ["timing", "--verify", str(path), "--source", str(source), "--quiet"]
+    ) == 1
 
 
 def test_cli_timing_output_and_check(tmp_path, capsys):

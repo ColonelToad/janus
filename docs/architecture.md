@@ -174,9 +174,11 @@ it the right choice.
 5. **Role-fluid tests** — bridge, workbench and supervisor demos exercise the same two
    contexts in three compositions on RTL, including reset recovery, overflow and an
    image-replacement hand-back over UART.
-6. **Timing certificates** — `janus timing` checks UART, SPI and I2C waveforms against
-   declarative cycle constraints; CI runs `--check` and the RTL edge-list comparison test
-   proves the certificates match simulation.
+6. **Checkable timing certificates** — `janus timing` embeds a declarative contract and
+   finite witness trace; `janus timing --verify` re-evaluates the contract from the witness
+   without rerunning the ISS, rejects tampering, binds the assembled image digest and is
+   exercised in CI. The RTL edge-list comparison test matches the certificates against
+   simulation pins.
 7. **Gate-level simulation** — boot a smoke image over the UART pins, then rerun the
    protocol tests on the hardened netlist.
 8. **Tiny Tapeout precheck and GDS** — the sanctioned flow in GitHub Actions.
@@ -200,6 +202,5 @@ which also brings load-use forwarding back into the ISS model; that is a post-MV
 ## Open decisions
 
 - Submission case-study format and final artifact links.
-- Whether to extend the timing certificates into self-contained checkable artifacts with a
-  separate verifier.
+- Whether to add a role-level contract checked by the same certificate mechanism.
 - Post-freeze protocol firmware only if time remains after the case study and submission.

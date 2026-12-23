@@ -16,7 +16,7 @@ from .assembler import AsmError, assemble_file
 from .flash import FlashError, load_image_file, send_image
 from .isa import default_isa
 from .iss import IssError, Machine
-from .timing import TimingError, certify_file
+from .timing import TimingError, certify_file, verify_certificate_file
 
 
 def _load_isa():
@@ -118,8 +118,43 @@ def cmd_run(args: argparse.Namespace) -> int:
     return 0
 
 
+def _emit_timing(certificate, args: argparse.Namespace, *, verifying: bool) -> None:
+    if args.format == "json":
+        text = certificate.to_json()
+    else:
+        text = certificate.to_markdown()
+    if args.output:
+        args.output.write_text(text, encoding="utf-8")
+    elif not args.quiet:
+        sys.stdout.write(text)
+    if args.quiet:
+        result = "PASS" if certificate.passed else "FAIL"
+        if verifying:
+            result = "VERIFIED " + result
+        slack = "n/a" if certificate.min_slack is None else str(certificate.min_slack)
+        print(
+            f"{certificate.name}: {result} "
+            f"({len(certificate.checks)} checks, {certificate.cycles} cycles, "
+            f"min slack {slack})"
+        )
+
+
 def cmd_timing(args: argparse.Namespace) -> int:
-    source = args.source
+    if args.source is not None and args.source_option is not None:
+        print("error: give the source program only once", file=sys.stderr)
+        return 2
+    source = args.source_option if args.source_option is not None else args.source
+    if args.verify is not None:
+        if args.spec is not None:
+            print("error: --spec cannot be used with --verify", file=sys.stderr)
+            return 2
+        certificate = verify_certificate_file(args.verify, source=source)
+        _emit_timing(certificate, args, verifying=True)
+        return 0 if certificate.passed else 1
+
+    if source is None:
+        print("error: timing needs a source program (or --verify CERTIFICATE)", file=sys.stderr)
+        return 2
     spec_path = args.spec
     if spec_path is None:
         spec_path = source.with_suffix(".timing.yaml")
@@ -133,22 +168,7 @@ def cmd_timing(args: argparse.Namespace) -> int:
         entry0=args.entry0,
         entry1=args.entry1,
     )
-    if args.format == "json":
-        text = certificate.to_json()
-    else:
-        text = certificate.to_markdown()
-    if args.output:
-        args.output.write_text(text, encoding="utf-8")
-    elif not args.quiet:
-        sys.stdout.write(text)
-    if args.quiet:
-        result = "PASS" if certificate.passed else "FAIL"
-        slack = "n/a" if certificate.min_slack is None else str(certificate.min_slack)
-        print(
-            f"{certificate.name}: {result} "
-            f"({len(certificate.checks)} checks, {certificate.cycles} cycles, "
-            f"min slack {slack})"
-        )
+    _emit_timing(certificate, args, verifying=False)
     if args.check and not certificate.passed:
         return 1
     return 0
@@ -229,8 +249,27 @@ def build_parser() -> argparse.ArgumentParser:
     isa_cmd = sub.add_parser("isa", help="print the instruction set")
     isa_cmd.set_defaults(func=cmd_isa)
 
-    timing = sub.add_parser("timing", help="emit a timing certificate for a program")
-    timing.add_argument("source", type=Path)
+    timing = sub.add_parser(
+        "timing", help="emit or verify a timing certificate for a program"
+    )
+    timing.add_argument(
+        "source",
+        type=Path,
+        nargs="?",
+        help="program source (required unless --verify is given)",
+    )
+    timing.add_argument(
+        "--source",
+        dest="source_option",
+        type=Path,
+        help="program source for --verify image binding (alternative to the positional source)",
+    )
+    timing.add_argument(
+        "--verify",
+        type=Path,
+        metavar="CERTIFICATE",
+        help="verify an existing JSON certificate instead of generating one",
+    )
     timing.add_argument("--spec", type=Path, help="timing YAML (default: <source>.timing.yaml)")
     timing.add_argument("--format", choices=("markdown", "json"), default="markdown")
     timing.add_argument("-o", "--output", type=Path)
