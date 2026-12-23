@@ -29,7 +29,9 @@ tests measure the resulting waveforms.
 | UART | RX = pin 0 (`ui_in[0]`), TX = pin 8 (`uo_out[0]`) | 8N1, LSB first | 218 cycles/bit = 114,678 baud (+0.42% vs 115,200); 10-bit frame 2180 cycles | `uart_tx.s`, `uart_echo.s` | `test_uart_tx_banner`, `test_uart_echo`, `test_uart_tx_bit_timing`, `test_uart_echo_baud_tolerance` |
 | SPI | SCLK = pin 9 (`uo_out[1]`), MOSI = pin 10 (`uo_out[2]`), CS = pin 11 (`uo_out[3]`), MISO = pin 1 (`ui_in[1]`) | Mode 0 (CPOL=0, CPHA=0), MSB first | 26 cycles/bit = 961,538 Hz; SCLK high 12, low 14; CS setup 26 cycles | `spi_tx.s` | `test_spi_tx_and_rx`, `test_spi_bit_timing` |
 | I2C | SCL = pin 16 (`uio[0]`), SDA = pin 17 (`uio[1]`) | 7-bit address, controller write/read, repeated START, ACK/NACK | 62 cycles/bit = 403,226 Hz; SCL low 32, high 30; SDA changes 12 cycles after SCL falls, sampled 14 after it rises | `i2c_write.s`, `i2c_read.s` | `test_i2c_write`, `test_i2c_read`, `test_i2c_write_nack`, `test_i2c_bit_timing` |
-| UART <-> SPI bridge | UART pins plus SPI pins | Two contexts, shared-memory rings | UART 218 cycles/bit; SPI 26 cycles/bit | `bridge_uart_spi.s` | `test_bridge_uart_spi_one_byte`, `test_bridge_uart_spi_multibyte` |
+| UART <-> SPI bridge | UART pins plus SPI pins | Two contexts, shared-memory rings | UART 218 cycles/bit; SPI 26 cycles/bit | `bridge_uart_spi.s` | `test_bridge_uart_spi_one_byte`, `test_bridge_uart_spi_multibyte`, `test_bridge_uart_spi_sixteen_bytes`, `test_bridge_reset_mid_transfer`, `test_bridge_uart_to_spi_ring_full` |
+| Workbench | UART pins plus SPI pins and capture input | Control context + timing-critical data context | UART 218 cycles/bit; SPI 26 cycles/bit; capture every 10 cycles (2.5 Msps) | `workbench.s` | `test_workbench_ping_and_spi`, `test_workbench_capture` |
+| Supervisor | UART pins plus shared `dmem` heartbeat | Supervisor/watchdog + worker contexts | Watchdog handoff measured at 6,571 cycles (~263 µs) | `supervisor.s` | `test_supervisor_watchdog_image_replacement` |
 
 I2C is open-drain: `PIN_OUT` bits 16/17 stay zero, `PIN_DIR` bit = 1 pulls the
 line low and bit = 0 releases it to the external pull-ups.
@@ -44,11 +46,15 @@ asserts that the RTL pin edges match the ISS certificate.
 `i2c_write.s` on the RTL and the Python ISS cycle-for-cycle and compares both
 architectural state and data memory.
 
-## Bridge prototype
+## Role-fluid demos
 
-`bridge_uart_spi.s` runs context 0 as a UART peer and context 1 as an SPI
-master. Bytes move through two single-producer/single-consumer rings in data
-memory:
+The same two contexts are composed three ways without RTL changes. Full memory layouts,
+command sets and evidence are in [`docs/role-fluid.md`](../docs/role-fluid.md).
+
+### Bridge — `bridge_uart_spi.s`
+
+Context 0 is a UART peer and context 1 is an SPI master. Bytes move through two
+single-producer/single-consumer rings in data memory:
 
 | Address | Meaning |
 |---|---|
@@ -65,7 +71,36 @@ memory:
 The ready magic is needed because data SRAM is not cleared on reset; context 1
 waits for it before touching either ring. Each ring index has exactly one
 writer, so no locks are required. On overflow the byte is dropped and the
-matching counter increments.
+matching counter increments. The tests cover 1, 4 and 16 paced bytes each way,
+reset mid-transfer, and a ring-full drop.
+
+### Workbench — `workbench.s`
+
+Context 0 parses line-based UART commands and publishes requests in shared
+memory; context 1 performs SPI transfers and pin capture. Commands are:
+
+```
+PING                 -> PONG
+SPI.W <hex bytes>    -> S <hex MISO bytes>
+CAP <n>              -> C <hex PIN_IN samples>
+```
+
+`CAP` samples `PIN_IN` every 10 cycles (2.5 Msps at 25 MHz) into a 256-word
+buffer, covering 102.4 µs. `SPI.W` accepts 1–31 hex bytes on SPI mode 0 and
+returns the MISO bytes. The tests check PING, a two-byte SPI transfer with an
+independent SPI slave, and an eight-sample capture against both the expected
+waveform and data memory.
+
+### Supervisor — `supervisor.s`
+
+Context 0 services single-character UART commands (`S` status, `P` pause) and
+watches context 1's heartbeat in shared memory. If the worker stops
+heartbeating, 64 unchanged polls make the supervisor write `0x4A4E5553` to
+`BOOT_REQ`; the bootloader takes over, and a replacement image can be loaded
+over the same UART pins without an external reset. In the test the measured
+pause-to-handoff latency is 6,571 cycles (~263 µs). This replaces the whole
+image (both contexts), not context 1 in isolation; the watchdog is firmware in
+context 0, not a hardware block.
 
 ## Other examples
 

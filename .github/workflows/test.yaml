@@ -33,6 +33,14 @@ jobs:
         run: |
           python -m janus asm programs/hello.s -o /tmp/hello.bin
           python -m janus asm programs/two_contexts.s -o /tmp/two_contexts.bin
+          python -m janus asm programs/uart_tx.s -o /tmp/uart_tx.bin
+          python -m janus asm programs/uart_echo.s -o /tmp/uart_echo.bin
+          python -m janus asm programs/spi_tx.s -o /tmp/spi_tx.bin
+          python -m janus asm programs/i2c_write.s -o /tmp/i2c_write.bin
+          python -m janus asm programs/i2c_read.s -o /tmp/i2c_read.bin
+          python -m janus asm programs/bridge_uart_spi.s -o /tmp/bridge_uart_spi.bin
+          python -m janus asm programs/workbench.s -o /tmp/workbench.bin
+          python -m janus asm programs/supervisor.s -o /tmp/supervisor.bin
         env:
           PYTHONPATH: sw
 

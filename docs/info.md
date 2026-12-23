@@ -30,12 +30,13 @@ being baked into fixed UART/SPI/I2C blocks.
 The ISA is defined once in [`isa/isa.yaml`](../isa/isa.yaml) and drives the assembler, the
 instruction-set simulator, the RTL constants and the [ISA reference](isa.md). See
 [architecture.md](architecture.md) for the design and timing model,
+[role-fluid.md](role-fluid.md) for the bridge, workbench and supervisor modes,
 [boot.md](boot.md) for the loader packet format, error codes and host commands, and
 [timing.md](timing.md) for the machine-checkable timing certificates.
 
 ## How to test
 
-Run the cocotb suite (core, lockstep, bootloader, protocol and bridge tests):
+Run the cocotb suite (core, lockstep, bootloader, protocol and role-fluid tests):
 
 ```sh
 cd test
@@ -44,8 +45,11 @@ make
 
 The bootloader tests send framed images on `ui_in[0]` and read the `'K'`/`'N'` responses
 on `uo_out[0]`. The protocol tests drive UART on pins 0/8, SPI on pins 1/9/10/11 and I2C on
-`uio[0:1]` with independent pin-level agents, including a two-context UART <-> SPI bridge
-program. See [`programs/README.md`](../programs/README.md) for the firmware matrix. To send an image to real hardware over a USB-UART adapter at 115200 8N1
+`uio[0:1]` with independent pin-level agents. The same two contexts are also tested as a
+UART <-> SPI bridge, a UART command workbench with SPI/capture, and a supervisor/worker
+pair that returns to the bootloader and replaces the image over UART without an external
+reset. See [`programs/README.md`](../programs/README.md) for the firmware matrix and
+[`role-fluid.md`](role-fluid.md) for the three modes. To send an image to real hardware over a USB-UART adapter at 115200 8N1
 (adapter TX to `ui[0]`, adapter RX to `uo[0]`, common ground):
 
 ```sh

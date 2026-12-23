@@ -2,10 +2,11 @@
 
 Status: ISA v0.1, the host toolchain and the UART bootloader are implemented. The
 two-context RTL core, both SRAMs, the pin block and the loader are in place, the bootloader
-tests and lockstep simulation are green, and the 25 MHz hardened build meets timing. The
-UART, SPI and I2C firmware libraries are verified with independent pin-level agents, a
-two-context UART <-> SPI bridge prototype moves bytes in both directions, and `janus timing`
-emits machine-checkable timing certificates whose edge lists match the RTL.
+tests and lockstep simulation are green, and the 25 MHz hardened build passed GDS,
+gate-level simulation and precheck (`8f7c894`). The UART, SPI and I2C firmware library is
+verified with independent pin-level agents. The same two contexts run as a UART <-> SPI
+bridge, a control/data workbench and a supervisor/worker pair, and `janus timing` emits
+machine-checkable timing certificates whose edge lists match the RTL.
 
 Target: 8x4 tiles (~1.0 mm²) on IHP SG13CMOS5L, using Tiny Tapeout's `ttihp27a` flow.
 
@@ -14,9 +15,10 @@ Target: 8x4 tiles (~1.0 mm²) on IHP SG13CMOS5L, using Tiny Tapeout's `ttihp27a`
 1. **Reprogrammable after fabrication.** No fixed protocol blocks; protocols live in
    firmware.
 2. **Cycle-accurate timing.** Firmware can place pin transitions on exact cycles.
-3. **Concurrency.** Two protocol engines can run at once.
-4. **Verifiable.** RTL, assembler and simulator share one ISA definition and a lockstep
-   test harness.
+3. **Concurrency that composes.** Two hardware contexts can run independent protocols and
+   combine into roles: bridge peers, control/data split, or supervisor/worker.
+4. **Verifiable.** RTL, assembler and simulator share one ISA definition, a lockstep
+   test harness and checkable timing evidence.
 
 ## Block sketch
 
@@ -118,6 +120,23 @@ wire format, error codes and host commands are in [`docs/boot.md`](boot.md).
 The host is expected to be the Tiny Tapeout demo-board MCU or a USB-UART adapter, but the
 packet format is documented so any host can load a program.
 
+## Role-fluid firmware modes
+
+The two contexts have separate PCs and register files but share data memory and a
+deterministic alternating issue slot. That makes the pair composable without new RTL. The
+three demonstrated modes are documented with their memory layouts and measurements in
+[`role-fluid.md`](role-fluid.md):
+
+| Mode | Context 0 | Context 1 | Mechanism |
+|---|---|---|---|
+| Bridge | UART peer | SPI peer | Two lock-free shared-memory rings; overflow counters on full |
+| Workbench | UART command/control plane | exact-timing SPI/capture data plane | Request/status mailbox; capture every 10 cycles |
+| Supervisor | heartbeat monitor, watchdog, UART | worker heartbeat | Watchdog writes `BOOT_REQ`; bootloader replaces the image over UART with no external reset |
+
+All three are firmware-only. In supervisor mode the whole image (both contexts) is replaced
+through the bootloader, not context 1 in isolation. The watchdog is firmware in context 0,
+not a hardware block.
+
 ## Toolchain
 
 - `isa/isa.yaml` — single source of truth for encodings, semantics, aliases, memory map
@@ -134,8 +153,9 @@ packet format is documented so any host can load a program.
   Markdown/JSON certificate generator; see [`docs/timing.md`](timing.md).
 - `sw/janus/__main__.py` — `asm`, `run`, `disasm`, `isa`, `image`, `flash` and `timing`
   commands.
-- `programs/` — example firmware and protocol libraries (`programs/lib/`), documented in
-  [`programs/README.md`](../programs/README.md).
+- `programs/` — example firmware and protocol libraries (`programs/lib/`), including the
+  bridge, workbench and supervisor role demos, documented in
+  [`programs/README.md`](../programs/README.md) and [`role-fluid.md`](role-fluid.md).
 
 Python is used where iteration speed and cocotb integration dominate. C++ or Rust will
 only be introduced if a specific tool needs the performance or an existing library makes
@@ -151,12 +171,15 @@ it the right choice.
    RTL and ISS over long runs.
 4. **Protocol agents** — cocotb UART/SPI/I2C masters and slaves check the firmware against
    independent models; the bootloader already has a pin-level UART host model.
-5. **Timing certificates** — `janus timing` checks UART, SPI and I2C waveforms against
+5. **Role-fluid tests** — bridge, workbench and supervisor demos exercise the same two
+   contexts in three compositions on RTL, including reset recovery, overflow and an
+   image-replacement hand-back over UART.
+6. **Timing certificates** — `janus timing` checks UART, SPI and I2C waveforms against
    declarative cycle constraints; CI runs `--check` and the RTL edge-list comparison test
    proves the certificates match simulation.
-6. **Gate-level simulation** — boot a smoke image over the UART pins, then rerun the
+7. **Gate-level simulation** — boot a smoke image over the UART pins, then rerun the
    protocol tests on the hardened netlist.
-7. **Tiny Tapeout precheck and GDS** — the sanctioned flow in GitHub Actions.
+8. **Tiny Tapeout precheck and GDS** — the sanctioned flow in GitHub Actions.
 
 Formal properties are optional and not on the critical path.
 
@@ -176,6 +199,7 @@ which also brings load-use forwarding back into the ISS model; that is a post-MV
 
 ## Open decisions
 
-- Pin assignment conventions for each protocol demo.
-- Second-context go/no-go after the first protocol demos work.
-- Protocol library scope and the bridge/workbench/supervisor demo firmware.
+- Submission case-study format and final artifact links.
+- Whether to extend the timing certificates into self-contained checkable artifacts with a
+  separate verifier.
+- Post-freeze protocol firmware only if time remains after the case study and submission.
