@@ -15,7 +15,7 @@ all in firmware on one unchanged RTL design.
 | Memory | 1024x32 instruction SRAM (4 KB) + 512x32 data SRAM (2 KB), both IHP macros |
 | Implementation | 21,275 placed standard cells + 2 SRAM macros; 43.4% placed utilization |
 | Sign-off | GDS, precheck **10/10**, and gate-level boot smoke **pass** ([run 50667495627](https://github.com/ColonelToad/janus/actions/runs/50667495627), [evidence](evidence/gds-8f7c894.md)) |
-| Tests | **58** Python tests, **32/32** RTL cocotb tests, **3/3** timing certificates verified ([CI 51395908207](https://github.com/ColonelToad/janus/actions/runs/51395908207)) |
+| Tests | **70** Python tests, **32/32** RTL cocotb tests, **4/4** timing certificates verified ([CI pending final docs commit](https://github.com/ColonelToad/janus/actions)) |
 
 ## Architecture in one minute
 
@@ -80,7 +80,11 @@ capture engine. A request/status mailbox couples them.
 `CAP` samples every **10 cycles** — 2.5 Msps at 25 MHz — so its 256-word buffer spans
 102.4 µs. Tests check `PING`, a two-byte `SPI.W` against an independent SPI slave, and an
 eight-sample capture against both an externally toggled square wave and the raw data-memory
-words. The recorded stride is exactly 10 cycles and the start cycle is recorded.
+words. The recorded stride is exactly 10 cycles and the start cycle is recorded. This mode
+also has a **role-level finite-scenario certificate**: fixed entry points and 63 explicit
+input transitions drive `CAP 8\r` and validate that context 1 stores the eight captured
+words to `dmem[0x100+4*i]` every 10 cycles; the RTL test separately monitors the
+data-memory write port for the same eight stores.
 
 ### 3. Supervisor — `programs/supervisor.s`
 
@@ -99,45 +103,55 @@ the mode is described.
 ## Checkable timing certificates
 
 A timing claim should come with something a consumer can check. `janus timing` emits a
-three-part artifact for each protocol example:
+three-part artifact for each protocol example and for the workbench capture claim:
 
-- **Contract** — declarative cycle constraints (grid, period, pulse width, offset, frame)
-  in YAML, embedded canonically in the certificate.
-- **Witness** — ISA/image digests, simulated cycle count, cycle-stamped pin edges and the
-  instruction issue trace from the cycle-accurate ISS.
+- **Contract** — declarative cycle constraints (grid, period, pulse width, offset, frame,
+  and `write_cadence` for ordered data-memory stores) in YAML, embedded canonically in the
+  certificate.
+- **Witness** — ISA/image digests, simulated cycle count, cycle-stamped pin edges, the
+  instruction issue trace and data-memory store records from the cycle-accurate ISS,
+  optionally plus the resolved finite scenario (entry points, horizon and explicit input
+  changes).
 - **Checker** — `janus timing --verify` re-evaluates the embedded contract against the
-  witness **without rerunning the ISS**, validates edge structure and digests, rejects
-  changed edges/verdicts/checks/slacks, and optionally binds the certificate to the
-  assembled source image. Stored verdicts are never trusted.
+  witness **without rerunning the ISS**, validates edge structure, scenario inputs and
+  store records, rejects changed checks/verdicts/slacks, and optionally binds the
+  certificate to the assembled source image. Stored verdicts are never trusted.
 
 | Program | Timing contract | Checks | Simulated cycles | Result |
 |---|---|---|---:|---|
 | `uart_tx.s` | 218 cycles/bit (114,678 baud, −0.45% vs 115,200), 7 frames | grid + frame | 15,283 | PASS, slack 0 |
 | `spi_tx.s` | 26 cycles/bit (961,538 Hz), high 12 / low 14, CS setup | period, pulse widths, offset | 1,057 | PASS, slack 0 |
 | `i2c_write.s` | 62 cycles/bit (403,226 Hz), SCL high 30, START setup | period + boundary, pulse width | 2,431 | PASS, slack 0 |
+| `workbench.s` | `CAP 8` scenario: 8 stores to `dmem[0x100+4*i]` every 10 cycles, context 1 | `write_cadence` | 13,600 | PASS, slack 0 |
 
 ```sh
 export PYTHONPATH=sw
 python -m janus timing programs/uart_tx.s --check
 python -m janus timing programs/uart_tx.s --format json -o /tmp/uart.cert.json
 python -m janus timing --verify /tmp/uart.cert.json --source programs/uart_tx.s --quiet
+python -m janus timing programs/workbench.s --check
 ```
 
 The certificate is **finite-trace evidence, not a formal proof**. It shows that for the
-recorded execution, the witness satisfies the declared contract, and that the output is
-self-consistent. Separately, `test_timing_certificates_match_rtl` captures top-level RTL
-pins and asserts that every signal's edge list matches the ISS certificate after
-normalizing the initial edge. Tests also cover a deliberately broken UART timing constant:
-its failing certificate is valid and verifies as a failing claim, returning non-zero. See
-[timing.md](timing.md) for the schema, verification rules and scope.
+recorded execution scenario, the witness satisfies the declared contract, and that the
+output is self-consistent. The checker does not rerun firmware or replay scenario inputs:
+it trusts the witness producer's execution while validating scenario/input structure,
+store records against the recorded store instructions, and every constraint. Separately,
+`test_timing_certificates_match_rtl` captures top-level RTL pins and asserts that every
+signal's edge list matches the ISS certificate after normalizing the initial edge; the
+workbench RTL test observes the data-memory write port and asserts the eight capture stores
+are exactly 10 cycles apart. Tests also cover a deliberately broken UART timing constant
+and a broken workbench cadence: their failing certificates are valid and verify as failing
+claims, returning non-zero. See [timing.md](timing.md) for the schema, verification rules
+and scope.
 
 ## Verification summary
 
 | Layer | What it checks | Result |
 |---|---|---|
-| Toolchain tests | Assembler, ISA generation, ISS semantics, waits, timing checks, certificate tamper cases | **58 passed** (`pytest sw/tests`) |
+| Toolchain tests | Assembler, ISA generation, ISS semantics, waits, timing checks, scenario/cadence and certificate tamper cases | **70 passed** (`pytest sw/tests`) |
 | RTL cocotb | 6 core, 6 bootloader, 12 protocol/lockstep/cert-RTL, 8 role-fluid tests on top-level pins | **32/32 passed** (`make WAVES=0`) |
-| Timing certificates | 3 specs checked, generated and verified; changed witness/verdict/contract/source rejected | **3/3 verified**, tamper tests pass |
+| Timing certificates | 4 specs checked, generated and verified; changed scenario/store/edge/witness/verdict/contract/source rejected | **4/4 verified**, tamper tests pass |
 | Gate-level | Hardened netlist boots a smoke image over UART and drives expected pins | **1 passed** |
 | GDS / precheck | Sanctioned Tiny Tapeout `ttihp27a` flow on commit `8f7c894` | **4/4 jobs success**, precheck **10/10** |
 | Static/STA | Slow-corner setup/hold WNS | **+9.11 ns / +0.64 ns**, 0 violations |
@@ -166,7 +180,10 @@ PYTHONPATH=sw python -m janus timing programs/uart_tx.s --check
   for speed, while ordinary reset-to-boot and re-entry paths are covered by boot tests.
 - **Finite protocol coverage.** UART 8N1 TX/echo, SPI mode 0 MSB-first, I2C 7-bit
   controller read/write with ACK/NACK. This is not a full conformance suite, and the timing
-  certificates are finite-trace checks rather than formal proofs.
+  certificates are finite-trace checks rather than formal proofs. The checker validates
+  witness consistency against the embedded contract and does not rerun firmware or replay
+  scenario inputs, and it does not prove RTL equivalence; the RTL links are separate cocotb
+  tests.
 - **Sanctioned-flow sign-off only.** GDS, precheck and the gate-level smoke pass; the STA
   metrics still report nonzero max-slew/cap/fanout counts, so no independent custom
   sign-off is claimed.

@@ -64,6 +64,15 @@ class PinChange:
     pin_dir: int
 
 
+@dataclass(frozen=True)
+class MemWrite:
+    """One data-memory or memory-mapped I/O write issued by an instruction."""
+
+    address: int
+    size: int
+    value: int
+
+
 @dataclass
 class TraceEvent:
     cycle: int
@@ -72,7 +81,7 @@ class TraceEvent:
     word: int
     mnemonic: str
     writes: dict[int, int] = field(default_factory=dict)
-    mem_writes: list[tuple[int, int]] = field(default_factory=list)
+    mem_writes: list[MemWrite] = field(default_factory=list)
     note: str = ""
 
 
@@ -98,7 +107,7 @@ class Machine:
         self.pin_changes: list[PinChange] = []
         self.max_cycles = 0
         self._current_writes: dict[int, int] = {}
-        self._current_mem_writes: list[tuple[int, int]] = []
+        self._current_mem_writes: list[MemWrite] = []
 
         if program is not None:
             self.load_program(program, entry0=entry0, entry1=entry1, start_cycle=start_cycle)
@@ -374,8 +383,9 @@ class Machine:
             self._io_write(address, value, context)
             return
         if address + size <= self.data_size:
-            self.data[address : address + size] = (value & ((1 << (size * 8)) - 1)).to_bytes(size, "little")
-            self._current_mem_writes.append((address, size))
+            stored = value & ((1 << (size * 8)) - 1)
+            self.data[address : address + size] = stored.to_bytes(size, "little")
+            self._current_mem_writes.append(MemWrite(address, size, stored))
             return
         raise IssError(f"context {context.index}: store at {address:#x} outside memory")
 
@@ -412,7 +422,7 @@ class Machine:
             if value == BOOT_MAGIC:
                 self.boot_requested = True
                 self.stopped = True
-        self._current_mem_writes.append((address, 4))
+        self._current_mem_writes.append(MemWrite(address, 4, value))
 
 
 def to_signed(value: int) -> int:

@@ -40,11 +40,14 @@ Timing certificates live next to the examples (`*.timing.yaml`). Generate one
 with `python -m janus timing programs/uart_tx.s --check`; to get a portable artifact,
 write JSON with `--format json -o uart.cert.json` and verify it with
 `python -m janus timing --verify uart.cert.json --source programs/uart_tx.s --quiet`.
-The certificate embeds a contract and finite witness trace and the verifier
-recomputes every check without rerunning the ISS; see
+The certificate embeds a contract, finite witness trace, data-memory write records and,
+for a scenario spec such as `workbench.timing.yaml`, the resolved input schedule bound by
+digest. The verifier recomputes every check without rerunning the ISS; see
 [`docs/timing.md`](../docs/timing.md) for the schema, verification rules and scope.
 CI both checks and verifies every spec, and `test_timing_certificates_match_rtl`
-asserts that the RTL pin edges match the ISS certificate.
+asserts that the RTL pin edges match the ISS certificate. For the workbench capture
+certificate, `test_workbench_capture` separately asserts the 8-store, 10-cycle cadence
+observed on the RTL data-memory write port.
 
 `test_protocol_programs_lockstep` also runs `uart_tx.s`, `spi_tx.s` and
 `i2c_write.s` on the RTL and the Python ISS cycle-for-cycle and compares both

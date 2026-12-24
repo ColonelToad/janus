@@ -65,13 +65,14 @@ pip install -r sw/requirements.txt
 python -m pytest sw/tests
 ```
 
-Generate a timing certificate for the UART, SPI or I2C example and verify it:
+Generate a timing certificate for the UART, SPI, I2C or workbench example and verify it:
 
 ```sh
 export PYTHONPATH=sw
 python -m janus timing programs/uart_tx.s --check
 python -m janus timing programs/spi_tx.s --check
 python -m janus timing programs/i2c_write.s --check
+python -m janus timing programs/workbench.s --check
 python -m janus timing programs/uart_tx.s --format json -o /tmp/uart.cert.json
 python -m janus timing --verify /tmp/uart.cert.json --source programs/uart_tx.s --quiet
 ```

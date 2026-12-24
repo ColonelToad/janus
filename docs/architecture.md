@@ -6,7 +6,8 @@ tests and lockstep simulation are green, and the 25 MHz hardened build passed GD
 gate-level simulation and precheck (`8f7c894`). The UART, SPI and I2C firmware library is
 verified with independent pin-level agents. The same two contexts run as a UART <-> SPI
 bridge, a control/data workbench and a supervisor/worker pair, and `janus timing` emits
-machine-checkable timing certificates whose edge lists match the RTL.
+machine-checkable timing certificates whose edge lists match the RTL, including a
+role-level finite-scenario store-cadence claim for the workbench capture loop.
 
 Target: 8x4 tiles (~1.0 mm²) on IHP SG13CMOS5L, using Tiny Tapeout's `ttihp27a` flow.
 
@@ -149,8 +150,9 @@ not a hardware block.
   RTL/ISS lockstep.
 - `sw/janus/flash.py` — boot image builder and serial uploader (`pyserial` optional, only
   needed for uploads).
-- `sw/janus/timing.py` — timing-spec loader, edge extraction, constraint checker and
-  Markdown/JSON certificate generator; see [`docs/timing.md`](timing.md).
+- `sw/janus/timing.py` — timing-spec loader, edge/write extraction, constraint checker,
+  optional finite-scenario runner and Markdown/JSON certificate generator/verifier; see
+  [`docs/timing.md`](timing.md).
 - `sw/janus/__main__.py` — `asm`, `run`, `disasm`, `isa`, `image`, `flash` and `timing`
   commands.
 - `programs/` — example firmware and protocol libraries (`programs/lib/`), including the
@@ -173,12 +175,15 @@ it the right choice.
    independent models; the bootloader already has a pin-level UART host model.
 5. **Role-fluid tests** — bridge, workbench and supervisor demos exercise the same two
    contexts in three compositions on RTL, including reset recovery, overflow and an
-   image-replacement hand-back over UART.
+   image-replacement hand-back over UART. The workbench capture test also monitors the RTL
+   data-memory write port to assert the certificate's eight-store, 10-cycle cadence.
 6. **Checkable timing certificates** — `janus timing` embeds a declarative contract and
-   finite witness trace; `janus timing --verify` re-evaluates the contract from the witness
-   without rerunning the ISS, rejects tampering, binds the assembled image digest and is
-   exercised in CI. The RTL edge-list comparison test matches the certificates against
-   simulation pins.
+   finite witness trace (edges, instructions, data-memory stores, and optionally a resolved
+   input scenario); `janus timing --verify` re-evaluates the contract from the witness
+   without rerunning the ISS, validates scenario/store records, rejects tampering, binds
+   the assembled image digest and is exercised in CI. The RTL edge-list comparison test
+   matches the protocol certificates against simulation pins; the workbench cadence is
+   matched by the RTL write-port monitor.
 7. **Gate-level simulation** — boot a smoke image over the UART pins on the hardened
    netlist and check its pin outputs. Protocol and role tests run at RTL; the gate-level
    flow is a boot smoke test, not a full protocol rerun.
@@ -205,5 +210,4 @@ load-use forwarding back into the ISS model; that is a post-MVP change.
 ## Open decisions
 
 - Final freeze commit and submission artifact links.
-- Whether to add a role-level contract checked by the same certificate mechanism.
 - Post-freeze protocol firmware only if time remains after the case study and submission.

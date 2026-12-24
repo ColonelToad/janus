@@ -73,6 +73,16 @@ exactly 10 cycles and the start cycle was recorded.
 `test_workbench_ping_and_spi` checks the command plane (`PING` → `PONG`) and a two-byte
 `SPI.W` transfer against an independent SPI slave agent, including MISO return.
 
+The role-level capture claim is also a finite-scenario certificate,
+`programs/workbench.timing.yaml`. It fixes entry `ctx0`/`ctx1`, a 13,600-cycle horizon and
+63 input transitions (`CAP 8\r` on `ui_in[0]` at 218 cycles/bit from cycle 200, then
+`ui_in[2]` toggling every 20 cycles from cycle 13,000). Its single `write_cadence`
+constraint claims eight context-1 stores to `dmem[0x100+4*i]` every 10 cycles. The ISS
+records those stores at cycles 13,351..13,421 with values `[1,1,5,5,1,1,5,5]`;
+`test_workbench_capture` also monitors the RTL data-memory write port and asserts the same
+eight addresses, raw values and 10-cycle cadence. See [timing.md](timing.md) for the
+certificate format and scope.
+
 Shared data memory:
 
 | Address | Meaning |

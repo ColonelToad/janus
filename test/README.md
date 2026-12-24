@@ -3,13 +3,15 @@
 `test/` holds the cocotb pin-level suite and Tiny Tapeout harness. Independent UART, SPI
 and I2C agents drive the real top-level pins; boot tests drive the UART bootloader; role
 tests run the bridge, workbench and supervisor firmware. The RTL suite is 32 tests, with
-a separate 58-test Python toolchain suite under `sw/tests`.
+a separate 70-test Python toolchain suite under `sw/tests`.
 
 ## Layout
 
 - `test.py`, `test_boot.py`, `test_protocols.py` — core, lockstep, bootloader, protocol
   agents, timing certificates and RTL edge-list checks
-- `test_bridge.py`, `test_workbench.py`, `test_supervisor.py` — role-fluid demos
+- `test_bridge.py`, `test_workbench.py`, `test_supervisor.py` — role-fluid demos;
+  `test_workbench_capture` also monitors the RTL data-memory write port for the certificate's
+  10-cycle capture-store cadence
 - `test_gl.py` — gate-level UART boot/pin smoke test
 - `agents/` — pin-level UART, SPI and I2C agents
 - `janus_harness.py` — shared clock, reset, program loading and RTL/ISS comparison helpers

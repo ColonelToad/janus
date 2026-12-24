@@ -1,0 +1,90 @@
+# Role-level finite-scenario certificate for the workbench capture loop.
+#
+# Scenario: context 0 starts at `ctx0`, context 1 at `ctx1`. A host drives
+# an 8N1 UART line on ui_in[0] at 218 cycles/bit, starting at cycle 200:
+#   "CAP 8\r"
+# At cycle 13000 ui_in[2] begins toggling every 20 cycles (a 40-cycle square
+# wave). The run lasts 13600 cycles and never halts.
+#
+# Claim: context 1 stores the eight captured PIN_IN words into
+# dmem[0x100 + 4*i] (i=0..7) in order, one every 10 cycles.
+name: workbench_capture
+scenario:
+  entry0: ctx0
+  entry1: ctx1
+  cycles: 13600
+  inputs:
+    - {cycle: 0, value: 0x01}
+    - {cycle: 200, value: 0x00}
+    - {cycle: 418, value: 0x01}
+    - {cycle: 854, value: 0x00}
+    - {cycle: 1726, value: 0x01}
+    - {cycle: 1944, value: 0x00}
+    - {cycle: 2162, value: 0x01}
+    - {cycle: 2380, value: 0x00}
+    - {cycle: 2598, value: 0x01}
+    - {cycle: 2816, value: 0x00}
+    - {cycle: 3906, value: 0x01}
+    - {cycle: 4124, value: 0x00}
+    - {cycle: 4342, value: 0x01}
+    - {cycle: 4560, value: 0x00}
+    - {cycle: 5650, value: 0x01}
+    - {cycle: 5868, value: 0x00}
+    - {cycle: 6086, value: 0x01}
+    - {cycle: 6304, value: 0x00}
+    - {cycle: 6522, value: 0x01}
+    - {cycle: 6740, value: 0x00}
+    - {cycle: 8048, value: 0x01}
+    - {cycle: 8266, value: 0x00}
+    - {cycle: 8702, value: 0x01}
+    - {cycle: 8920, value: 0x00}
+    - {cycle: 9792, value: 0x01}
+    - {cycle: 10446, value: 0x00}
+    - {cycle: 10882, value: 0x01}
+    - {cycle: 11100, value: 0x00}
+    - {cycle: 11318, value: 0x01}
+    - {cycle: 11536, value: 0x00}
+    - {cycle: 11754, value: 0x01}
+    - {cycle: 12190, value: 0x00}
+    - {cycle: 13000, value: 0x04}
+    - {cycle: 13020, value: 0x00}
+    - {cycle: 13040, value: 0x04}
+    - {cycle: 13060, value: 0x00}
+    - {cycle: 13062, value: 0x01}
+    - {cycle: 13080, value: 0x05}
+    - {cycle: 13100, value: 0x01}
+    - {cycle: 13120, value: 0x05}
+    - {cycle: 13140, value: 0x01}
+    - {cycle: 13160, value: 0x05}
+    - {cycle: 13180, value: 0x01}
+    - {cycle: 13200, value: 0x05}
+    - {cycle: 13220, value: 0x01}
+    - {cycle: 13240, value: 0x05}
+    - {cycle: 13260, value: 0x01}
+    - {cycle: 13280, value: 0x05}
+    - {cycle: 13300, value: 0x01}
+    - {cycle: 13320, value: 0x05}
+    - {cycle: 13340, value: 0x01}
+    - {cycle: 13360, value: 0x05}
+    - {cycle: 13380, value: 0x01}
+    - {cycle: 13400, value: 0x05}
+    - {cycle: 13420, value: 0x01}
+    - {cycle: 13440, value: 0x05}
+    - {cycle: 13460, value: 0x01}
+    - {cycle: 13480, value: 0x05}
+    - {cycle: 13500, value: 0x01}
+    - {cycle: 13520, value: 0x05}
+    - {cycle: 13540, value: 0x01}
+    - {cycle: 13560, value: 0x05}
+    - {cycle: 13580, value: 0x01}
+signals:
+  tx: {pin: 8, idle: 1}
+constraints:
+  - type: write_cadence
+    label: 8 CAP stores at 10-cycle stride in context 1
+    address: 0x100
+    stride: 4
+    count: 8
+    cycles: 10
+    tolerance: 0
+    context: 1

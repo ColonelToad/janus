@@ -21,6 +21,13 @@ Spec schema::
          first_cycles: 36, tolerance: 0, gate: {signal: cs, level: 0}}
       - {type: offset, from: {signal: cs, edge: falling},
          to: {signal: sclk, edge: rising}, cycles: 26, tolerance: 0}
+      - {type: write_cadence, address: 0x100, stride: 4, count: 8,
+         cycles: 10, tolerance: 0, context: 1}
+
+An optional ``scenario`` block fixes the entry points, cycle horizon and
+explicit input-pin changes for a finite-scenario certificate.  A
+``write_cadence`` constraint checks ordered data-memory stores at
+``address + stride*i`` in one context.
 
 All cycle counts are integer clock cycles.  ``tolerance`` is the allowed
 absolute deviation from the nominal value; slack is ``tolerance - |error|``.
@@ -28,6 +35,7 @@ absolute deviation from the nominal value; slack is ``tolerance - |error|``.
 
 from __future__ import annotations
 
+import copy
 import hashlib
 import json
 from dataclasses import dataclass, field
@@ -38,10 +46,10 @@ import yaml
 
 from .assembler import assemble_file
 from .isa import default_isa
-from .iss import Machine, PinChange
+from .iss import INPUT_MASK, Machine, PinChange
 
-CONSTRAINT_TYPES = {"grid", "period", "pulse_width", "offset", "frame"}
-CERTIFICATE_FORMAT = "janus-certificate/v2"
+CONSTRAINT_TYPES = {"grid", "period", "pulse_width", "offset", "frame", "write_cadence"}
+CERTIFICATE_FORMAT = "janus-certificate/v3"
 
 
 class TimingError(Exception):
@@ -64,12 +72,47 @@ class SignalSpec:
     idle: int | None = None
 
 
+@dataclass(frozen=True)
+class InputChange:
+    cycle: int
+    value: int
+
+
+@dataclass(frozen=True)
+class ScenarioSpec:
+    entry0: str | int | None
+    entry1: str | int | None
+    cycles: int
+    inputs: tuple[InputChange, ...] = ()
+
+
+@dataclass(frozen=True)
+class MemWriteEvent:
+    cycle: int
+    context: int
+    pc: int
+    address: int
+    size: int
+    value: int
+
+    def to_dict(self) -> dict[str, int]:
+        return {
+            "cycle": self.cycle,
+            "context": self.context,
+            "pc": self.pc,
+            "address": self.address,
+            "size": self.size,
+            "value": self.value,
+        }
+
+
 @dataclass
 class TimingSpec:
     name: str
     signals: dict[str, SignalSpec]
     constraints: list[dict[str, Any]]
     source: Path | None = None
+    scenario: ScenarioSpec | None = None
 
 
 @dataclass
@@ -116,10 +159,13 @@ class Certificate:
     isa_version: str = ""
     image_sha256: str = ""
     contract_sha256: str = ""
+    scenario: dict[str, Any] | None = None
+    scenario_sha256: str = ""
+    mem_writes: list[MemWriteEvent] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
         contract = spec_to_dict(self.spec)
-        return {
+        payload: dict[str, Any] = {
             "format": self.format,
             "name": self.name,
             "program": self.program,
@@ -127,22 +173,33 @@ class Certificate:
             "image_sha256": self.image_sha256,
             "contract_sha256": self.contract_sha256,
             "contract": contract,
-            "witness": {
-                "cycles": self.cycles,
-                "halted": self.halted,
-                "signals": {
-                    name: [
-                        {"cycle": edge.cycle, "level": edge.level}
-                        for edge in edges
-                    ]
-                    for name, edges in self.signals.items()
-                },
-                "instructions": self.instructions,
-            },
-            "passed": self.passed,
-            "min_slack": self.min_slack,
-            "checks": [check.to_dict() for check in self.checks],
         }
+        if self.scenario is not None:
+            payload["scenario_sha256"] = self.scenario_sha256
+        witness: dict[str, Any] = {
+            "cycles": self.cycles,
+            "halted": self.halted,
+            "signals": {
+                name: [
+                    {"cycle": edge.cycle, "level": edge.level}
+                    for edge in edges
+                ]
+                for name, edges in self.signals.items()
+            },
+            "instructions": self.instructions,
+            "mem_writes": [write.to_dict() for write in self.mem_writes],
+        }
+        if self.scenario is not None:
+            witness["scenario"] = copy.deepcopy(self.scenario)
+        payload["witness"] = witness
+        payload.update(
+            {
+                "passed": self.passed,
+                "min_slack": self.min_slack,
+                "checks": [check.to_dict() for check in self.checks],
+            }
+        )
+        return payload
 
     def to_json(self) -> str:
         return json.dumps(self.to_dict(), indent=2) + "\n"
@@ -159,12 +216,27 @@ class Certificate:
             lines.append(f"- Image SHA-256: `{self.image_sha256}`")
         if self.contract_sha256:
             lines.append(f"- Contract SHA-256: `{self.contract_sha256}`")
+        if self.scenario_sha256:
+            lines.append(f"- Scenario SHA-256: `{self.scenario_sha256}`")
         lines.append("- Reference model: JANUS cycle-accurate ISS")
         lines.append(f"- Simulated cycles: {self.cycles}")
         lines.append(f"- Halted: {'yes' if self.halted else 'no'}")
         lines.append(f"- Result: **{'PASS' if self.passed else 'FAIL'}**")
         slack = "n/a" if self.min_slack is None else f"{self.min_slack} cycles"
         lines.append(f"- Worst slack: {slack}")
+        if self.scenario is not None:
+            lines.append("")
+            lines.append("## Scenario")
+            lines.append("")
+            lines.append(f"- Entry 0: {self.scenario['entry0']}")
+            entry1 = self.scenario["entry1"]
+            lines.append(f"- Entry 1: {'none' if entry1 is None else entry1}")
+            lines.append(f"- Horizon: {self.scenario['cycles']} cycles")
+            lines.append("")
+            lines.append("| Input cycle | Value |")
+            lines.append("|---:|---:|")
+            for change in self.scenario["inputs"]:
+                lines.append(f"| {change['cycle']} | 0x{change['value']:08x} |")
         lines.append("")
         lines.append("## Constraints")
         lines.append("")
@@ -201,6 +273,19 @@ class Certificate:
                 f"0x{event['pc']:04x} | {event['mnemonic']} |"
             )
         lines.append("")
+        lines.append("## Data-memory writes")
+        lines.append("")
+        if self.mem_writes:
+            lines.append("| Cycle | Context | PC | Address | Size | Value |")
+            lines.append("|---:|---:|---|---:|---:|---:|")
+            for write in self.mem_writes:
+                lines.append(
+                    f"| {write.cycle} | {write.context} | 0x{write.pc:04x} | "
+                    f"0x{write.address:04x} | {write.size} | 0x{write.value:08x} |"
+                )
+        else:
+            lines.append("No data-memory stores recorded.")
+        lines.append("")
         lines.append("## Verification")
         lines.append("")
         lines.append(
@@ -208,7 +293,8 @@ class Certificate:
             "`python -m janus timing --verify certificate.json "
             "--source program.s --quiet`. "
             "The checker re-evaluates the embedded contract against the embedded "
-            "witness and rejects stored verdicts or edges that disagree, and (with "
+            "witness, validates scenario/input and data-memory-write records, "
+            "rejects stored verdicts or witness records that disagree, and (with "
             "`--source`) binds the certificate to the assembled image digest. This is "
             "finite-trace evidence, not a formal proof."
         )
@@ -238,6 +324,82 @@ def load_spec(path: str | Path) -> TimingSpec:
     if not isinstance(data, dict):
         raise TimingError(f"{path}: top level must be a mapping")
     return parse_spec(data, source=path)
+
+
+def parse_scenario(raw: Any, name: str) -> ScenarioSpec:
+    if not isinstance(raw, dict):
+        raise TimingError(f"{name}: 'scenario' must be a mapping")
+    unknown = set(raw) - {"entry0", "entry1", "cycles", "inputs"}
+    if unknown:
+        raise TimingError(f"{name}: scenario has unknown field(s) {sorted(unknown)}")
+    cycles = _as_int(raw.get("cycles"), f"{name}.scenario.cycles")
+    if cycles <= 0:
+        raise TimingError(f"{name}: scenario.cycles must be positive")
+    entry0 = raw.get("entry0", 0)
+    entry1 = raw.get("entry1")
+    for field_name, value in (("entry0", entry0), ("entry1", entry1)):
+        if field_name == "entry1" and value is None:
+            continue
+        if isinstance(value, bool) or not isinstance(value, (int, str)):
+            raise TimingError(
+                f"{name}: scenario.{field_name} must be a label or non-negative address"
+            )
+        if isinstance(value, int) and value < 0:
+            raise TimingError(
+                f"{name}: scenario.{field_name} must be a label or non-negative address"
+            )
+        if isinstance(value, str) and not value:
+            raise TimingError(f"{name}: scenario.{field_name} label must be non-empty")
+    raw_inputs = raw.get("inputs", [])
+    if not isinstance(raw_inputs, list):
+        raise TimingError(f"{name}: scenario.inputs must be a list")
+    inputs: list[InputChange] = []
+    previous_cycle = -1
+    for index, item in enumerate(raw_inputs):
+        if not isinstance(item, dict):
+            raise TimingError(f"{name}: scenario input {index} must be a mapping")
+        if set(item) != {"cycle", "value"}:
+            raise TimingError(
+                f"{name}: scenario input {index} must contain exactly 'cycle' and 'value'"
+            )
+        cycle = _as_int(item["cycle"], f"{name}.scenario.inputs[{index}].cycle")
+        value = _as_int(item["value"], f"{name}.scenario.inputs[{index}].value")
+        if cycle < 0 or cycle >= cycles:
+            raise TimingError(
+                f"{name}: scenario input {index} cycle {cycle} is outside 0..{cycles - 1}"
+            )
+        if cycle <= previous_cycle:
+            raise TimingError(f"{name}: scenario input cycles must be strictly increasing")
+        if value < 0 or value > 0xFFFFFFFF or (value & ~INPUT_MASK) != 0:
+            raise TimingError(
+                f"{name}: scenario input {index} value {value:#x} uses bits outside INPUT_MASK"
+            )
+        inputs.append(InputChange(cycle=cycle, value=value))
+        previous_cycle = cycle
+    return ScenarioSpec(
+        entry0=entry0, entry1=entry1, cycles=cycles, inputs=tuple(inputs)
+    )
+
+
+def _validate_write_cadence(constraint: dict[str, Any], where: str) -> None:
+    address = _as_int(constraint.get("address"), f"{where} address")
+    stride = _as_int(constraint.get("stride"), f"{where} stride")
+    count = _as_int(constraint.get("count"), f"{where} count")
+    cycles = _as_int(constraint.get("cycles"), f"{where} cycles")
+    tolerance = _as_int(constraint.get("tolerance", 0), f"{where} tolerance")
+    context = _as_int(constraint.get("context"), f"{where} context")
+    if address < 0:
+        raise TimingError(f"{where} address must be non-negative")
+    if stride <= 0:
+        raise TimingError(f"{where} stride must be positive")
+    if count < 2:
+        raise TimingError(f"{where} count must be at least 2")
+    if cycles <= 0:
+        raise TimingError(f"{where} cycles must be positive")
+    if tolerance < 0:
+        raise TimingError(f"{where} tolerance must be non-negative")
+    if context < 0:
+        raise TimingError(f"{where} context must be non-negative")
 
 
 def parse_spec(data: dict[str, Any], *, source: Path | None = None) -> TimingSpec:
@@ -297,10 +459,20 @@ def parse_spec(data: dict[str, Any], *, source: Path | None = None) -> TimingSpe
         elif kind == "frame":
             if signal not in signals:
                 raise TimingError(f"{name}: frame constraint {index} needs a signal")
+        elif kind == "write_cadence":
+            _validate_write_cadence(constraint, f"{name}: constraint {index}")
         elif signal is None:
             raise TimingError(f"{name}: constraint {index} needs a signal")
         constraints.append(constraint)
-    return TimingSpec(name=name, signals=signals, constraints=constraints, source=source)
+    raw_scenario = data.get("scenario")
+    scenario = parse_scenario(raw_scenario, name) if raw_scenario is not None else None
+    return TimingSpec(
+        name=name,
+        signals=signals,
+        constraints=constraints,
+        source=source,
+        scenario=scenario,
+    )
 
 
 def spec_to_dict(spec: TimingSpec) -> dict[str, Any]:
@@ -330,6 +502,10 @@ def _sha256_hex(data: bytes) -> str:
 
 def _contract_sha256(contract: dict[str, Any]) -> str:
     return _sha256_hex(_canonical_json(contract).encode("utf-8"))
+
+
+def _scenario_sha256(scenario: dict[str, Any]) -> str:
+    return _sha256_hex(_canonical_json(scenario).encode("utf-8"))
 
 
 # ---------------------------------------------------------------------------
@@ -771,10 +947,104 @@ def _eval_frame(constraint: dict[str, Any], edges_by_signal: dict[str, list[Edge
     return result
 
 
+def _eval_write_cadence(
+    constraint: dict[str, Any], mem_writes: list[MemWriteEvent] | None
+) -> Check:
+    address = _as_int(constraint.get("address"), "write_cadence.address")
+    stride = _as_int(constraint.get("stride"), "write_cadence.stride")
+    count = _as_int(constraint.get("count"), "write_cadence.count")
+    cycles = _as_int(constraint.get("cycles"), "write_cadence.cycles")
+    tolerance = _as_int(constraint.get("tolerance", 0), "write_cadence.tolerance")
+    context = _as_int(constraint.get("context"), "write_cadence.context")
+    if address < 0 or stride <= 0 or count < 2 or cycles <= 0 or tolerance < 0 or context < 0:
+        raise TimingError(
+            "write_cadence requires address >= 0, stride > 0, count >= 2, "
+            "cycles > 0, tolerance >= 0 and context >= 0"
+        )
+    expected_addresses = [address + index * stride for index in range(count)]
+    expected_set = set(expected_addresses)
+    relevant = [
+        write for write in (mem_writes or []) if write.address in expected_set
+    ]
+    label = constraint.get(
+        "label", f"write cadence dmem[{address:#x}] x {count} every {cycles} cycles"
+    )
+    extra: dict[str, Any] = {
+        "address": address,
+        "stride": stride,
+        "count": count,
+        "cycles": cycles,
+        "tolerance": tolerance,
+        "context": context,
+    }
+    violations: list[str] = []
+    by_address: dict[int, list[MemWriteEvent]] = {
+        expected: [] for expected in expected_addresses
+    }
+    for write in relevant:
+        by_address[write.address].append(write)
+    sequence: list[MemWriteEvent] = []
+    for expected in expected_addresses:
+        matches = by_address[expected]
+        if not matches:
+            violations.append(f"missing store at {expected:#x}")
+        elif len(matches) > 1:
+            violations.append(f"duplicate stores at {expected:#x}")
+        else:
+            sequence.append(matches[0])
+    for write in relevant:
+        if write.context != context:
+            violations.append(
+                f"store at {write.address:#x} cycle {write.cycle} in context "
+                f"{write.context}, expected context {context}"
+            )
+    sequence_complete = len(sequence) == count
+    if sequence_complete:
+        for index in range(count - 1):
+            if sequence[index].cycle >= sequence[index + 1].cycle:
+                violations.append("stores are not in strictly increasing cycle order")
+                break
+    store_cycles = [write.cycle for write in sequence] if sequence_complete else []
+    extra["store_cycles"] = store_cycles
+    if violations:
+        return Check(
+            label=label,
+            type="write_cadence",
+            signal="dmem",
+            passed=False,
+            samples=len(sequence),
+            slack=None,
+            jitter=0,
+            max_error=None,
+            detail="; ".join(violations),
+            extra=extra,
+        )
+    anchor = sequence[0].cycle
+    errors = [
+        (write.cycle - anchor) - index * cycles
+        for index, write in enumerate(sequence)
+    ]
+    tolerances = [tolerance] * count
+    return _check_result(
+        label=label,
+        kind="write_cadence",
+        signal="dmem",
+        errors=errors,
+        tolerances=tolerances,
+        detail_ok="stores follow the declared cadence",
+        detail_fail="store cadence outside tolerance",
+        extra=extra,
+    )
+
+
 def evaluate(
-    spec: TimingSpec, edges_by_signal: dict[str, list[Edge]], *, horizon: int | None = None
+    spec: TimingSpec,
+    edges_by_signal: dict[str, list[Edge]],
+    *,
+    horizon: int | None = None,
+    mem_writes: list[MemWriteEvent] | None = None,
 ) -> list[Check]:
-    """Evaluate all constraints in ``spec`` against extracted edges."""
+    """Evaluate all constraints in ``spec`` against extracted edges and writes."""
     max_cycle = 0
     for edges in edges_by_signal.values():
         if edges:
@@ -796,6 +1066,8 @@ def evaluate(
             checks.append(_eval_offset(constraint, edges_by_signal))
         elif kind == "frame":
             checks.append(_eval_frame(constraint, edges_by_signal, spec))
+        elif kind == "write_cadence":
+            checks.append(_eval_write_cadence(constraint, mem_writes))
         else:  # pragma: no cover - parse_spec validates
             raise TimingError(f"unknown constraint type {kind!r}")
     return checks
@@ -804,6 +1076,34 @@ def evaluate(
 # ---------------------------------------------------------------------------
 # certificate construction
 # ---------------------------------------------------------------------------
+
+
+def _run_scenario(machine: Machine, scenario: dict[str, Any]) -> None:
+    inputs = scenario["inputs"]
+    index = 0
+    while machine.cycle < scenario["cycles"] and not machine.stopped:
+        if index < len(inputs) and inputs[index]["cycle"] == machine.cycle:
+            machine.set_pin_in(inputs[index]["value"])
+            index += 1
+        machine.tick()
+
+
+def _extract_mem_writes(machine: Machine) -> list[MemWriteEvent]:
+    writes: list[MemWriteEvent] = []
+    for event in machine.trace:
+        for write in event.mem_writes:
+            if write.address + write.size <= machine.data_size:
+                writes.append(
+                    MemWriteEvent(
+                        cycle=event.cycle,
+                        context=event.context,
+                        pc=event.pc,
+                        address=write.address,
+                        size=write.size,
+                        value=write.value,
+                    )
+                )
+    return writes
 
 
 def certify_machine(
@@ -816,10 +1116,17 @@ def certify_machine(
     entry1: int | None = None,
     isa_version: str = "",
     image_sha256: str = "",
+    scenario: dict[str, Any] | None = None,
 ) -> Certificate:
-    machine.run(cycles)
+    if scenario is not None:
+        _run_scenario(machine, scenario)
+    else:
+        machine.run(cycles)
     edges = extract_edges(machine, spec)
-    checks = evaluate(spec, edges, horizon=machine.cycle)
+    mem_writes = _extract_mem_writes(machine)
+    checks = evaluate(
+        spec, edges, horizon=machine.cycle, mem_writes=mem_writes
+    )
     min_slack = min((check.slack for check in checks if check.slack is not None), default=None)
     passed = bool(checks) and all(check.passed for check in checks)
     instructions = [
@@ -845,6 +1152,11 @@ def certify_machine(
         isa_version=isa_version,
         image_sha256=image_sha256,
         contract_sha256=_contract_sha256(spec_to_dict(spec)),
+        scenario=copy.deepcopy(scenario) if scenario is not None else None,
+        scenario_sha256=(
+            _scenario_sha256(scenario) if scenario is not None else ""
+        ),
+        mem_writes=mem_writes,
     )
 
 
@@ -872,6 +1184,44 @@ def certify_file(
             return int(value, 0)
         except ValueError as exc:
             raise TimingError(f"unknown entry label {value!r}") from exc
+
+    if spec.scenario is not None:
+        scenario_entry0 = resolve_entry(spec.scenario.entry0, 0)
+        assert scenario_entry0 is not None
+        scenario_entry1 = resolve_entry(spec.scenario.entry1, None)
+        if entry0 is not None:
+            given0 = resolve_entry(entry0, None)
+            if given0 != scenario_entry0:
+                raise TimingError("scenario entry0 conflicts with the explicit entry0")
+        if entry1 is not None:
+            given1 = resolve_entry(entry1, None)
+            if given1 != scenario_entry1:
+                raise TimingError("scenario entry1 conflicts with the explicit entry1")
+        if cycles is not None and cycles != spec.scenario.cycles:
+            raise TimingError("scenario cycles conflict with the explicit cycles")
+        scenario = {
+            "entry0": scenario_entry0,
+            "entry1": scenario_entry1,
+            "cycles": spec.scenario.cycles,
+            "inputs": [
+                {"cycle": change.cycle, "value": change.value}
+                for change in spec.scenario.inputs
+            ],
+        }
+        machine = Machine(
+            isa,
+            program,
+            entry0=scenario_entry0,
+            entry1=scenario_entry1,
+        )
+        return certify_machine(
+            machine,
+            spec,
+            program=str(source_path),
+            isa_version=isa.version,
+            image_sha256=_sha256_hex(program.to_bytes()),
+            scenario=scenario,
+        )
 
     entry0_value = resolve_entry(entry0, 0)
     assert entry0_value is not None
@@ -916,7 +1266,7 @@ def _verify_edges(
             f"expected {sorted(expected)}, got {sorted(actual)}"
         )
     edges_by_signal: dict[str, list[Edge]] = {}
-    for name in sorted(expected):
+    for name in spec.signals:
         raw_edges = raw_signals[name]
         if not isinstance(raw_edges, list):
             raise TimingError(f"certificate witness signal {name!r} must be a list")
@@ -968,6 +1318,149 @@ def _verify_instructions(raw_instructions: Any, cycles: int) -> list[dict[str, A
             {"cycle": cycle, "context": context, "pc": pc, "mnemonic": mnemonic}
         )
     return instructions
+
+
+def _verify_scenario(
+    raw: Any, witness_cycles: int, *, imem_words: int
+) -> dict[str, Any]:
+    if not isinstance(raw, dict):
+        raise TimingError("certificate witness scenario must be a mapping")
+    if set(raw) != {"entry0", "entry1", "cycles", "inputs"}:
+        raise TimingError(
+            "certificate witness scenario must contain exactly entry0, entry1, cycles and inputs"
+        )
+    entry0 = _as_int(raw["entry0"], "certificate scenario.entry0")
+    entry1_raw = raw["entry1"]
+    entry1 = (
+        None
+        if entry1_raw is None
+        else _as_int(entry1_raw, "certificate scenario.entry1")
+    )
+    cycles = _as_int(raw["cycles"], "certificate scenario.cycles")
+    if entry0 < 0 or entry0 >= imem_words:
+        raise TimingError("certificate scenario.entry0 is outside instruction memory")
+    if entry1 is not None and (entry1 < 0 or entry1 >= imem_words):
+        raise TimingError("certificate scenario.entry1 is outside instruction memory")
+    if cycles <= 0:
+        raise TimingError("certificate scenario.cycles must be positive")
+    if witness_cycles > cycles:
+        raise TimingError("certificate witness cycles exceed the scenario horizon")
+    raw_inputs = raw["inputs"]
+    if not isinstance(raw_inputs, list):
+        raise TimingError("certificate scenario inputs must be a list")
+    inputs: list[dict[str, int]] = []
+    previous_cycle = -1
+    for index, item in enumerate(raw_inputs):
+        if not isinstance(item, dict):
+            raise TimingError(f"certificate scenario input {index} must be a mapping")
+        if set(item) != {"cycle", "value"}:
+            raise TimingError(
+                f"certificate scenario input {index} must contain exactly cycle and value"
+            )
+        cycle = _as_int(item["cycle"], f"certificate scenario input {index}.cycle")
+        value = _as_int(item["value"], f"certificate scenario input {index}.value")
+        if cycle < 0 or cycle >= cycles:
+            raise TimingError(
+                f"certificate scenario input {index} cycle {cycle} is outside 0..{cycles - 1}"
+            )
+        if cycle <= previous_cycle:
+            raise TimingError("certificate scenario input cycles must be strictly increasing")
+        if value < 0 or value > 0xFFFFFFFF or (value & ~INPUT_MASK) != 0:
+            raise TimingError(
+                f"certificate scenario input {index} value {value:#x} uses bits outside INPUT_MASK"
+            )
+        inputs.append({"cycle": cycle, "value": value})
+        previous_cycle = cycle
+    return {
+        "entry0": entry0,
+        "entry1": entry1,
+        "cycles": cycles,
+        "inputs": inputs,
+    }
+
+
+def _verify_mem_writes(
+    raw_writes: Any,
+    cycles: int,
+    instructions: list[dict[str, Any]],
+    *,
+    data_size: int,
+    context_count: int,
+    imem_words: int,
+) -> list[MemWriteEvent]:
+    if not isinstance(raw_writes, list):
+        raise TimingError("certificate witness mem_writes must be a list")
+    by_cycle = {event["cycle"]: event for event in instructions}
+    writes: list[MemWriteEvent] = []
+    previous_cycle = -1
+    for index, raw in enumerate(raw_writes):
+        if not isinstance(raw, dict):
+            raise TimingError(f"certificate mem_write {index} must be a mapping")
+        if set(raw) != {"cycle", "context", "pc", "address", "size", "value"}:
+            raise TimingError(
+                f"certificate mem_write {index} must contain exactly "
+                "cycle, context, pc, address, size and value"
+            )
+        cycle = _as_int(raw["cycle"], f"certificate mem_write {index}.cycle")
+        context = _as_int(raw["context"], f"certificate mem_write {index}.context")
+        pc = _as_int(raw["pc"], f"certificate mem_write {index}.pc")
+        address = _as_int(raw["address"], f"certificate mem_write {index}.address")
+        size = _as_int(raw["size"], f"certificate mem_write {index}.size")
+        value = _as_int(raw["value"], f"certificate mem_write {index}.value")
+        if cycle < 0 or cycle > cycles:
+            raise TimingError(
+                f"certificate mem_write {index} cycle {cycle} is outside 0..{cycles}"
+            )
+        if cycle <= previous_cycle:
+            raise TimingError("certificate mem_writes are not strictly increasing in cycle")
+        if context < 0 or context >= context_count:
+            raise TimingError(
+                f"certificate mem_write {index} context {context} is invalid"
+            )
+        if pc < 0 or pc >= imem_words:
+            raise TimingError(
+                f"certificate mem_write {index} pc {pc} is outside instruction memory"
+            )
+        if size not in (1, 2, 4):
+            raise TimingError(f"certificate mem_write {index} size must be 1, 2 or 4")
+        if address < 0 or address % size != 0 or address + size > data_size:
+            raise TimingError(
+                f"certificate mem_write {index} address {address:#x} is not an aligned "
+                f"{size}-byte data-memory range"
+            )
+        if value < 0 or value >= (1 << (size * 8)):
+            raise TimingError(
+                f"certificate mem_write {index} value {value:#x} does not fit size {size}"
+            )
+        event = by_cycle.get(cycle)
+        if (
+            event is None
+            or event["context"] != context
+            or event["pc"] != pc
+            or event["mnemonic"] not in ("SB", "SH", "SW")
+        ):
+            raise TimingError(
+                f"certificate mem_write {index} does not match a store instruction "
+                f"at cycle {cycle}"
+            )
+        expected_size = {"SB": 1, "SH": 2, "SW": 4}[event["mnemonic"]]
+        if size != expected_size:
+            raise TimingError(
+                f"certificate mem_write {index} size {size} does not match "
+                f"{event['mnemonic']} at cycle {cycle}"
+            )
+        writes.append(
+            MemWriteEvent(
+                cycle=cycle,
+                context=context,
+                pc=pc,
+                address=address,
+                size=size,
+                value=value,
+            )
+        )
+        previous_cycle = cycle
+    return writes
 
 
 def verify_certificate_dict(
@@ -1038,8 +1531,49 @@ def verify_certificate_dict(
         raise TimingError("certificate witness halted must be a boolean")
     edges_by_signal = _verify_edges(spec, witness.get("signals"), cycles)
     instructions = _verify_instructions(witness.get("instructions"), cycles)
+    imem_words = int(isa.memory.get("instruction", {}).get("size_words", 512))
+    stored_scenario_sha = payload.get("scenario_sha256")
+    scenario: dict[str, Any] | None = None
+    scenario_sha256 = ""
+    if "scenario" in witness or stored_scenario_sha is not None:
+        if "scenario" not in witness:
+            raise TimingError("certificate has scenario_sha256 but no witness scenario")
+        if (
+            not isinstance(stored_scenario_sha, str)
+            or len(stored_scenario_sha) != 64
+            or any(ch not in "0123456789abcdef" for ch in stored_scenario_sha)
+        ):
+            raise TimingError(
+                "certificate scenario_sha256 must be a lowercase SHA-256 hex digest"
+            )
+        scenario = _verify_scenario(
+            witness["scenario"], cycles, imem_words=imem_words
+        )
+        expected_scenario_sha = _scenario_sha256(scenario)
+        if stored_scenario_sha != expected_scenario_sha:
+            raise TimingError(
+                "certificate scenario digest does not match the witness scenario"
+            )
+        scenario_sha256 = expected_scenario_sha
+    if scenario is None and any(
+        constraint["type"] == "write_cadence" for constraint in spec.constraints
+    ):
+        raise TimingError(
+            "certificate with a write_cadence constraint requires an embedded scenario"
+        )
+    data_size = int(isa.memory.get("data", {}).get("size_bytes", 2048))
+    mem_writes = _verify_mem_writes(
+        witness.get("mem_writes"),
+        cycles,
+        instructions,
+        data_size=data_size,
+        context_count=isa.context_count,
+        imem_words=imem_words,
+    )
 
-    checks = evaluate(spec, edges_by_signal, horizon=cycles)
+    checks = evaluate(
+        spec, edges_by_signal, horizon=cycles, mem_writes=mem_writes
+    )
     min_slack = min((check.slack for check in checks if check.slack is not None), default=None)
     passed = bool(checks) and all(check.passed for check in checks)
 
@@ -1068,6 +1602,9 @@ def verify_certificate_dict(
         isa_version=isa_version,
         image_sha256=image_sha256,
         contract_sha256=expected_contract_sha,
+        scenario=scenario,
+        scenario_sha256=scenario_sha256,
+        mem_writes=mem_writes,
     )
 
 

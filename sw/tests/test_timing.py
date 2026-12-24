@@ -7,10 +7,12 @@ import pytest
 from janus.__main__ import main
 from janus.timing import (
     Edge,
+    MemWriteEvent,
     TimingError,
     certify_file,
     evaluate,
     parse_spec,
+    spec_to_dict,
     verify_certificate_dict,
     verify_certificate_file,
 )
@@ -208,7 +210,7 @@ def test_real_program_certificates_pass(name):
     assert all(check.samples > 0 for check in certificate.checks)
     assert certificate.signals
     payload = json.loads(certificate.to_json())
-    assert payload["format"] == "janus-certificate/v2"
+    assert payload["format"] == "janus-certificate/v3"
     assert payload["name"] == name
     assert payload["passed"] is True
     assert payload["contract"]["name"] == name
@@ -216,9 +218,13 @@ def test_real_program_certificates_pass(name):
     assert payload["image_sha256"] == certificate.image_sha256
     assert len(payload["checks"]) == len(certificate.checks)
     assert payload["witness"]["cycles"] == certificate.cycles
+    assert "mem_writes" in payload["witness"]
+    assert "scenario" not in payload["witness"]
+    assert "scenario_sha256" not in payload
     markdown = certificate.to_markdown()
     assert "Result: **PASS**" in markdown
     assert "## Signal edges" in markdown
+    assert "## Data-memory writes" in markdown
     assert "## Verification" in markdown
 
 
@@ -308,6 +314,388 @@ def test_certificate_is_deterministic():
     first = certify_file(source, spec)
     second = certify_file(source, spec)
     assert first.to_json() == second.to_json()
+
+
+def _cadence_spec(**overrides):
+    constraint = {
+        "type": "write_cadence",
+        "address": 0x100,
+        "stride": 4,
+        "count": 3,
+        "cycles": 10,
+        "tolerance": 0,
+        "context": 1,
+    }
+    constraint.update(overrides)
+    return parse_spec(
+        {
+            "name": "cadence",
+            "signals": {"tx": {"pin": 8, "idle": 1}},
+            "constraints": [constraint],
+        }
+    )
+
+
+def _cadence_writes(cycles, *, address=0x100, stride=4, context=1):
+    return [
+        MemWriteEvent(
+            cycle=cycle,
+            context=context,
+            pc=0x20,
+            address=address + index * stride,
+            size=4,
+            value=index,
+        )
+        for index, cycle in enumerate(cycles)
+    ]
+
+
+def test_write_cadence_passes_tolerance_and_ignores_other_addresses():
+    spec = _cadence_spec()
+    writes = _cadence_writes([5, 15, 25])
+    check = evaluate(spec, {"tx": []}, mem_writes=writes)[0]
+    assert check.passed and check.slack == 0 and check.samples == 3
+    assert check.max_error == 0 and check.jitter == 0
+    assert check.extra["store_cycles"] == [5, 15, 25]
+
+    # Other data-memory addresses are outside this constraint.
+    unrelated = writes + [
+        MemWriteEvent(cycle=17, context=0, pc=0x30, address=0x200, size=4, value=9)
+    ]
+    assert evaluate(spec, {"tx": []}, mem_writes=unrelated)[0].passed
+
+    # Error is measured from the first store, so drift accumulates.
+    drifted = _cadence_writes([5, 16, 28])
+    check = evaluate(_cadence_spec(tolerance=2), {"tx": []}, mem_writes=drifted)[0]
+    assert not check.passed and check.max_error == 3 and check.slack == -1
+    check = evaluate(_cadence_spec(tolerance=3), {"tx": []}, mem_writes=drifted)[0]
+    assert check.passed and check.max_error == 3 and check.slack == 0
+
+
+def test_write_cadence_structural_failures():
+    spec = _cadence_spec()
+    writes = _cadence_writes([5, 15, 25])
+
+    missing = evaluate(spec, {"tx": []}, mem_writes=writes[:-1])[0]
+    assert not missing.passed and "missing store at 0x108" in missing.detail
+    assert missing.slack is None and missing.samples == 2
+
+    duplicate = evaluate(spec, {"tx": []}, mem_writes=writes + [writes[1]])[0]
+    assert not duplicate.passed and "duplicate stores at 0x104" in duplicate.detail
+
+    wrong_context = _cadence_writes([5, 15, 25])
+    wrong_context[1] = MemWriteEvent(
+        cycle=15, context=0, pc=0x20, address=0x104, size=4, value=1
+    )
+    check = evaluate(spec, {"tx": []}, mem_writes=wrong_context)[0]
+    assert not check.passed and "expected context 1" in check.detail
+
+    out_of_order = _cadence_writes([25, 15, 5])
+    check = evaluate(spec, {"tx": []}, mem_writes=out_of_order)[0]
+    assert not check.passed and "strictly increasing cycle order" in check.detail
+
+    no_writes = evaluate(spec, {"tx": []}, mem_writes=None)[0]
+    assert not no_writes.passed and no_writes.samples == 0
+
+
+@pytest.mark.parametrize(
+    ("override", "message"),
+    [
+        ({"address": -4}, "address"),
+        ({"stride": 0}, "stride"),
+        ({"count": 1}, "count"),
+        ({"cycles": 0}, "cycles"),
+        ({"tolerance": -1}, "tolerance"),
+        ({"context": -1}, "context"),
+    ],
+)
+def test_write_cadence_spec_validation(override, message):
+    with pytest.raises(TimingError, match=message):
+        _cadence_spec(**override)
+
+
+def test_scenario_spec_parsing_and_validation():
+    def spec_with(scenario):
+        return parse_spec(
+            {
+                "name": "scenario",
+                "scenario": scenario,
+                "signals": {"tx": {"pin": 8, "idle": 1}},
+                "constraints": [
+                    {
+                        "type": "write_cadence",
+                        "address": 0x100,
+                        "stride": 4,
+                        "count": 2,
+                        "cycles": 10,
+                        "tolerance": 0,
+                        "context": 1,
+                    }
+                ],
+            }
+        )
+
+    good = spec_with(
+        {
+            "entry0": "ctx0",
+            "entry1": "ctx1",
+            "cycles": 100,
+            "inputs": [
+                {"cycle": 0, "value": 0x01},
+                {"cycle": 50, "value": 0x05},
+            ],
+        }
+    )
+    assert good.scenario is not None
+    assert good.scenario.cycles == 100
+    assert [change.cycle for change in good.scenario.inputs] == [0, 50]
+    assert "scenario" not in spec_to_dict(good)
+
+    bad_cases = [
+        ({"cycles": 0}, "cycles must be positive"),
+        ({"unknown": 1}, "unknown field"),
+        ({"entry0": True}, "label or non-negative address"),
+        ({"inputs": "bad"}, "scenario.inputs must be a list"),
+        (
+            {
+                "inputs": [
+                    {"cycle": 50, "value": 1},
+                    {"cycle": 50, "value": 2},
+                ]
+            },
+            "strictly increasing",
+        ),
+        ({"inputs": [{"cycle": 100, "value": 1}]}, "outside"),
+        ({"inputs": [{"cycle": 0, "value": 0x100}]}, "INPUT_MASK"),
+        ({"inputs": [{"cycle": 0, "value": 1, "extra": 2}]}, "exactly"),
+    ]
+    for overrides, message in bad_cases:
+        scenario = {
+            "entry0": "ctx0",
+            "entry1": "ctx1",
+            "cycles": 100,
+            "inputs": [{"cycle": 0, "value": 1}],
+        }
+        scenario.update(overrides)
+        with pytest.raises(TimingError, match=message):
+            spec_with(scenario)
+
+
+def test_workbench_role_certificate_passes_and_verifies(tmp_path, capsys):
+    source = REPO / "programs" / "workbench.s"
+    spec = REPO / "programs" / "workbench.timing.yaml"
+    certificate = certify_file(source, spec)
+    assert not certificate.halted
+    assert certificate.passed and certificate.min_slack == 0
+    assert certificate.cycles == 13600
+    assert len(certificate.checks) == 1
+    check = certificate.checks[0]
+    assert check.type == "write_cadence"
+    assert check.samples == 8 and check.max_error == 0 and check.slack == 0
+    assert check.extra["store_cycles"] == [13351 + 10 * i for i in range(8)]
+    assert certificate.signals["tx"]
+
+    assert certificate.scenario is not None
+    assert certificate.scenario["entry0"] == 0
+    assert certificate.scenario["entry1"] == 191
+    assert certificate.scenario["cycles"] == 13600
+    assert len(certificate.scenario["inputs"]) == 63
+    assert len(certificate.scenario_sha256) == 64
+
+    cap_writes = [
+        write
+        for write in certificate.mem_writes
+        if 0x100 <= write.address < 0x120
+    ]
+    assert [write.cycle for write in cap_writes] == [
+        13351 + 10 * i for i in range(8)
+    ]
+    assert [write.address for write in cap_writes] == [
+        0x100 + 4 * i for i in range(8)
+    ]
+    assert all(write.context == 1 and write.size == 4 for write in cap_writes)
+    assert [write.value for write in cap_writes] == [1, 1, 5, 5, 1, 1, 5, 5]
+
+    payload = json.loads(certificate.to_json())
+    assert payload["format"] == "janus-certificate/v3"
+    assert payload["witness"]["scenario"] == certificate.scenario
+    assert payload["scenario_sha256"] == certificate.scenario_sha256
+    assert payload["contract_sha256"] == certificate.contract_sha256
+
+    path = tmp_path / "workbench.cert.json"
+    path.write_text(certificate.to_json(), encoding="utf-8")
+    self_contained = verify_certificate_file(path)
+    assert self_contained.to_json() == certificate.to_json()
+    verified = verify_certificate_file(path, source=source)
+    assert verified.to_json() == certificate.to_json()
+    assert main(
+        ["timing", "--verify", str(path), "--source", str(source), "--quiet"]
+    ) == 0
+    assert "workbench_capture: VERIFIED PASS" in capsys.readouterr().out
+
+    markdown = certificate.to_markdown()
+    assert "## Scenario" in markdown
+    assert "## Data-memory writes" in markdown
+    assert "8 CAP stores at 10-cycle stride" in markdown
+
+    assert main(
+        ["timing", str(source), "--spec", str(spec), "--check", "--quiet"]
+    ) == 0
+    assert "workbench_capture: PASS" in capsys.readouterr().out
+
+
+def test_workbench_certificate_tampering_is_rejected():
+    source = REPO / "programs" / "workbench.s"
+    spec = REPO / "programs" / "workbench.timing.yaml"
+    base = json.loads(certify_file(source, spec).to_json())
+
+    # Scenario input edits without a matching scenario digest.
+    tampered = copy.deepcopy(base)
+    tampered["witness"]["scenario"]["inputs"][1]["value"] = 0x03
+    with pytest.raises(TimingError, match="scenario digest"):
+        verify_certificate_dict(tampered)
+    tampered = copy.deepcopy(base)
+    tampered["scenario_sha256"] = "0" * 64
+    with pytest.raises(TimingError, match="scenario digest"):
+        verify_certificate_dict(tampered)
+    tampered = copy.deepcopy(base)
+    del tampered["scenario_sha256"]
+    with pytest.raises(TimingError, match="scenario_sha256"):
+        verify_certificate_dict(tampered)
+
+    # Deleting the scenario/digest cannot silently strip a cadence claim.
+    tampered = copy.deepcopy(base)
+    del tampered["witness"]["scenario"]
+    del tampered["scenario_sha256"]
+    with pytest.raises(TimingError, match="requires an embedded scenario"):
+        verify_certificate_dict(tampered)
+
+    tampered = copy.deepcopy(base)
+    tampered["witness"]["scenario"]["inputs"][1]["cycle"] = 0
+    with pytest.raises(TimingError, match="strictly increasing"):
+        verify_certificate_dict(tampered)
+    tampered = copy.deepcopy(base)
+    tampered["witness"]["scenario"]["cycles"] = 13599
+    with pytest.raises(TimingError, match="exceed the scenario horizon"):
+        verify_certificate_dict(tampered)
+
+    # Mem-write structural checks.
+    tampered = copy.deepcopy(base)
+    missing_index = next(
+        index
+        for index, write in enumerate(tampered["witness"]["mem_writes"])
+        if write["address"] == 0x104
+    )
+    del tampered["witness"]["mem_writes"][missing_index]
+    with pytest.raises(TimingError, match="checks do not match"):
+        verify_certificate_dict(tampered)
+
+    tampered = copy.deepcopy(base)
+    cap_writes = [
+        write
+        for write in tampered["witness"]["mem_writes"]
+        if 0x100 <= write["address"] < 0x120
+    ]
+    cap_writes[1]["address"] = 0x108
+    with pytest.raises(TimingError, match="checks do not match"):
+        verify_certificate_dict(tampered)
+
+    tampered = copy.deepcopy(base)
+    cap_writes = [
+        write
+        for write in tampered["witness"]["mem_writes"]
+        if 0x100 <= write["address"] < 0x120
+    ]
+    cap_writes[1]["cycle"] += 1
+    with pytest.raises(TimingError, match="does not match a store instruction"):
+        verify_certificate_dict(tampered)
+
+    tampered = copy.deepcopy(base)
+    cap_index = next(
+        index
+        for index, write in enumerate(tampered["witness"]["mem_writes"])
+        if write["address"] == 0x104
+    )
+    writes = tampered["witness"]["mem_writes"]
+    writes[cap_index], writes[cap_index + 1] = writes[cap_index + 1], writes[cap_index]
+    with pytest.raises(TimingError, match="strictly increasing in cycle"):
+        verify_certificate_dict(tampered)
+
+    for field, value, message in (
+        ("context", 2, "context 2 is invalid"),
+        ("size", 3, "size must be 1, 2 or 4"),
+        ("address", 0x105, "aligned"),
+        ("address", 0x800, "data-memory range"),
+        ("value", 0x100000000, "does not fit size 4"),
+    ):
+        tampered = copy.deepcopy(base)
+        write = next(
+            write
+            for write in tampered["witness"]["mem_writes"]
+            if write["address"] == 0x104
+        )
+        write[field] = value
+        with pytest.raises(TimingError, match=message):
+            verify_certificate_dict(tampered)
+
+    # Contract edits, verdict edits and source binding.
+    tampered = copy.deepcopy(base)
+    tampered["contract"]["constraints"][0]["cycles"] = 11
+    with pytest.raises(TimingError, match="contract digest"):
+        verify_certificate_dict(tampered)
+    tampered = copy.deepcopy(base)
+    tampered["passed"] = False
+    with pytest.raises(TimingError, match="pass/fail verdict"):
+        verify_certificate_dict(tampered)
+    tampered = copy.deepcopy(base)
+    tampered["checks"][0]["slack"] = 99
+    with pytest.raises(TimingError, match="checks do not match"):
+        verify_certificate_dict(tampered)
+    with pytest.raises(TimingError, match="source image digest"):
+        verify_certificate_dict(
+            base, source=REPO / "programs" / "supervisor.s"
+        )
+
+
+def test_workbench_scenario_conflicts_and_failing_cadence(tmp_path, capsys):
+    source = REPO / "programs" / "workbench.s"
+    spec = REPO / "programs" / "workbench.timing.yaml"
+    with pytest.raises(TimingError, match="entry0"):
+        certify_file(source, spec, entry0="ctx1")
+    with pytest.raises(TimingError, match="entry1"):
+        certify_file(source, spec, entry1="ctx0")
+    with pytest.raises(TimingError, match="cycles"):
+        certify_file(source, spec, cycles=13599)
+
+    text = spec.read_text(encoding="utf-8")
+    broken = text.replace("    cycles: 10\n", "    cycles: 11\n", 1)
+    assert broken != text
+    broken_spec = tmp_path / "workbench_broken.timing.yaml"
+    broken_spec.write_text(broken, encoding="utf-8")
+    certificate = certify_file(source, broken_spec)
+    assert not certificate.passed
+    assert certificate.min_slack == -7
+    check = certificate.checks[0]
+    assert check.samples == 8 and check.max_error == -7 and check.slack == -7
+
+    path = tmp_path / "workbench_broken.cert.json"
+    path.write_text(certificate.to_json(), encoding="utf-8")
+    verified = verify_certificate_file(path, source=source)
+    assert not verified.passed and verified.min_slack == certificate.min_slack
+    assert main(
+        ["timing", "--verify", str(path), "--source", str(source), "--quiet"]
+    ) == 1
+    assert "workbench_capture: VERIFIED FAIL" in capsys.readouterr().out
+    assert main(
+        [
+            "timing",
+            str(source),
+            "--spec",
+            str(broken_spec),
+            "--check",
+            "--quiet",
+        ]
+    ) == 1
 
 
 def test_broken_timing_constant_fails_cli(tmp_path, capsys):

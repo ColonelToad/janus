@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 
 import cocotb
-from cocotb.triggers import ClockCycles
+from cocotb.triggers import ClockCycles, FallingEdge
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -101,9 +101,32 @@ async def test_workbench_capture(dut):
     # Let the final stop-bit write reach ui_in before another coroutine does a
     # read-modify-write on the shared input bus.
     await ClockCycles(dut.clk, 1)
+
+    capture_stores: list[tuple[int, int, int, int]] = []
+
+    async def monitor_capture_stores():
+        cycle = 0
+        while True:
+            await FallingEdge(dut.clk)
+            cycle += 1
+            top = dut.user_project
+            if int(top.dmem_men_s.value) and int(top.dmem_wen_s.value):
+                address = int(top.dmem_addr_s.value) << 2
+                if 0x100 <= address < 0x120:
+                    capture_stores.append(
+                        (
+                            cycle,
+                            address,
+                            int(top.dmem_din_s.value),
+                            int(top.dmem_bm_s.value),
+                        )
+                    )
+
+    monitor_task = cocotb.start_soon(monitor_capture_stores())
     toggle_task = cocotb.start_soon(toggle_pin2())
     line = await _expect_line(uart, timeout_cycles=120000)
     toggle_task.cancel()
+    monitor_task.cancel()
 
     assert line.startswith(b"C "), f"CAP response {line!r}"
     hex_data = line[2:].decode("ascii")
@@ -126,6 +149,18 @@ async def test_workbench_capture(dut):
     assert [(word >> 2) & 1 for word in raw] == pin2, (
         f"dmem samples {raw} disagree with UART dump"
     )
+
+    # Link the certificate's cadence claim to actual RTL data-memory stores:
+    # context 1's capture loop commits one SW to 0x100+4*i every 10 cycles.
+    assert len(capture_stores) == 8, f"RTL capture stores {capture_stores}"
+    assert [store[1] for store in capture_stores] == [
+        0x100 + 4 * i for i in range(8)
+    ]
+    assert [store[0] - capture_stores[0][0] for store in capture_stores] == [
+        10 * i for i in range(8)
+    ]
+    assert [store[2] for store in capture_stores] == raw
+    assert all(store[3] == 0xFFFFFFFF for store in capture_stores)
 
 
 

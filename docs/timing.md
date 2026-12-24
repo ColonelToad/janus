@@ -4,24 +4,35 @@ JANUS is built around cycle-accurate pin timing. A certificate turns that claim 
 **checkable finite-trace artifact** with three parts:
 
 - **Contract** — declarative cycle constraints (YAML, embedded in the certificate).
-- **Witness** — the assembled image digest and the cycle-stamped pin edges and instruction
-  issue trace produced by the cycle-accurate ISS.
+- **Witness** — the assembled image digest, cycle-stamped pin edges, instruction issue
+  trace and data-memory store records produced by the cycle-accurate ISS; optionally also
+  the resolved finite scenario (entry points, horizon and explicit input changes).
 - **Checker** — a command that re-evaluates the embedded contract against the embedded
-  witness without rerunning the ISS, rejects changed verdicts, and optionally binds the
-  certificate to an assembled source image digest.
+  witness without rerunning the ISS, validates scenario and data-memory-write records,
+  rejects changed verdicts, and optionally binds the certificate to an assembled source
+  image digest.
 
 This follows the certifying-algorithm pattern (produce a result plus an independently
 checkable witness), and borrows the witness/checker discipline of runtime verification and
 proof-carrying artifacts. It is **not** a formal proof: it is evidence about one finite
-trace and the contract checked on it.
+trace and the contract checked on it. The checker verifies self-consistency of the
+produced contract and witness; it trusts the producer to have run the scenario.
 
-Three protocol examples ship with certificates:
+Four examples ship with certificates: three protocol pin-timing claims and one role-level
+finite-scenario claim.
 
-| Program | Spec | Timing | Checks | Cycles | Result |
+| Program | Spec | Claim | Checks | Cycles | Result |
 |---|---|---|---|---:|---|
 | `programs/uart_tx.s` | `programs/uart_tx.timing.yaml` | 218 cycles/bit (114,678 baud), 7 frames | grid + frame | 15,283 | PASS, slack 0 |
 | `programs/spi_tx.s` | `programs/spi_tx.timing.yaml` | 26 cycles/bit (961,538 Hz), high 12 / low 14 | period, high/low pulse width, CS setup | 1,057 | PASS, slack 0 |
 | `programs/i2c_write.s` | `programs/i2c_write.timing.yaml` | 62 cycles/bit (403,226 Hz), high 30, 70-cycle byte gap | SCL period + boundary, high width + START setup | 2,431 | PASS, slack 0 |
+| `programs/workbench.s` | `programs/workbench.timing.yaml` | `CAP 8` stores 8 words to `dmem[0x100+4*i]` every 10 cycles in context 1 | `write_cadence` in a fixed 13,600-cycle scenario | 13,600 | PASS, slack 0 |
+
+The workbench case is role-level, not a pin waveform claim. Its scenario resolves
+`entry0: ctx0`, `entry1: ctx1`, 63 explicit input transitions (a host UART `CAP 8\r` at
+218 cycles/bit from cycle 200, then `ui_in[2]` toggling every 20 cycles from cycle 13000)
+and runs to cycle 13,600 without halting. `test_workbench_capture` separately observes
+the RTL data-memory write port and asserts the same eight stores at a 10-cycle cadence.
 
 ## Quick start
 
@@ -79,33 +90,58 @@ done
     (`PIN_DIR = 1` and `PIN_OUT = 0`), otherwise the external pull-up holds it high.
 - An edge is recorded when the observable level changes. All cycle numbers are integer
   clock cycles; at 25 MHz one cycle is 40 ns.
+- A data-memory store instruction records `(cycle, context, pc, address, size, value)` in
+  the witness. Memory-mapped I/O writes are not data-memory records; `write_cadence`
+  checks only data-memory stores.
+- A scenario, when used, drives inputs only at the explicit cycle transitions it lists.
+  Other input bits hold their previous value; unspecified inputs start at zero.
 - The RTL adds a two-cycle pipeline fill at reset, but the relative timing of every edge is
   identical to the ISS. `test_timing_certificates_match_rtl` in `test/test_protocols.py`
   captures the top-level pins of the RTL and asserts that every signal's edge list matches
-  the ISS certificate after normalizing the first edge.
+  the ISS certificate after normalizing the first edge. The workbench cadence claim is
+  linked to RTL by the data-memory write monitor in `test/test_workbench.py`, not by an
+  ISS-generic RTL witness.
 
 ## Spec schema
 
-A timing spec is a YAML file with `name`, `signals`, and `constraints`:
+A timing spec is a YAML file with `name`, `signals`, `constraints` and an optional
+`scenario`:
 
 ```yaml
-name: spi_tx
+name: workbench_capture
+scenario:
+  entry0: ctx0
+  entry1: ctx1
+  cycles: 13600
+  inputs:
+    - {cycle: 0, value: 0x01}
+    - {cycle: 200, value: 0x00}
+    # ... 61 more explicit input transitions
 signals:
-  sclk: {pin: 9, idle: 0}
-  cs: {pin: 11, idle: 1}
+  tx: {pin: 8, idle: 1}
 constraints:
-  - type: period
-    signal: sclk
-    polarity: rising
-    cycles: 26
+  - type: write_cadence
+    label: 8 CAP stores at 10-cycle stride in context 1
+    address: 0x100
+    stride: 4
+    count: 8
+    cycles: 10
     tolerance: 0
-    gate: {signal: cs, level: 0}
-  - type: offset
-    from: {signal: cs, edge: falling}
-    to: {signal: sclk, edge: rising}
-    cycles: 26
-    tolerance: 0
+    context: 1
 ```
+
+`scenario` fields:
+
+| Field | Meaning |
+|---|---|
+| `entry0` | Entry label or non-negative address for context 0 (default `0`) |
+| `entry1` | Entry label or non-negative address for context 1 (`null`/absent leaves it unstarted) |
+| `cycles` | Positive horizon; the scenario run stops at this cycle or earlier if halted |
+| `inputs` | List of `{cycle, value}` changes in strictly increasing cycle order within the horizon, using only `INPUT_MASK` bits |
+
+The scenario is resolved to concrete addresses and embedded in the witness. It is **not**
+part of the canonical contract (`spec_to_dict` excludes it, so `contract_sha256` does not
+cover it); the certificate binds the resolved scenario via top-level `scenario_sha256`.
 
 Signal fields:
 
@@ -125,6 +161,7 @@ cycles). Slack is `tolerance - |error|`; worst slack is the minimum over all sam
 | `pulse_width` | `signal`, `cycles`, `level: 0\|1\|low\|high` | `tolerance`, `skip_first`, `first_cycles`, `gate` | Width of each pulse at `level` matches `cycles`; the first pulse can use `first_cycles` |
 | `offset` | `from: {signal, edge}`, `to: {signal, edge}`, `cycles` | `tolerance` | For each `from` edge, the next `to` edge is `cycles` later |
 | `frame` | `signal`, `bits`, `period`, `frames` | `tolerance`, `frame_cycles`, `start_edge` | `frames` frames start on a `frame_cycles` grid and have low start/high stop bits at the mid-bit samples |
+| `write_cadence` | `address`, `stride`, `count`, `cycles`, `context` | `tolerance` | In one context, ordered data-memory stores to `address + stride*i` (`i=0..count-1`) occur once each, strictly increasing in cycle, with absolute cycle offsets from the first store within `tolerance` of `i*cycles` |
 
 `period.boundary` stretches every Nth period: `{every: 9, cycles: 70, tolerance: 0}`.
 `skip_first`/`skip_last` drop leading/trailing intervals (used by I2C for the START setup
@@ -132,13 +169,20 @@ interval and the final STOP-release interval). A `gate: {signal, level}` restric
 pulse-width check to windows where the gate signal is at `level`; SPI uses this to measure
 SCLK only while CS is low.
 
+`write_cadence` needs `address >= 0`, `stride > 0`, `count >= 2`, `cycles > 0`,
+`tolerance >= 0` and `context >= 0`. Each expected address must have exactly one matching
+data-memory store in the declared context; missing, duplicate, wrong-context or
+out-of-order stores fail the check structurally (`slack` is `null`). Error for sample `i`
+is `(store_cycle[i] - store_cycle[0]) - i*cycles`, so slack is `tolerance - |error|`.
+Stores to other addresses and memory-mapped I/O writes are ignored.
+
 ## Certificate format
 
-JSON certificates use format `janus-certificate/v2`:
+JSON certificates use format `janus-certificate/v3`:
 
 ```json
 {
-  "format": "janus-certificate/v2",
+  "format": "janus-certificate/v3",
   "name": "uart_tx",
   "program": "programs/uart_tx.s",
   "isa_version": "0.1.0",
@@ -153,7 +197,8 @@ JSON certificates use format `janus-certificate/v2`:
     "cycles": 15283,
     "halted": true,
     "signals": {"tx": [{"cycle": 16, "level": 1}, "..."]},
-    "instructions": [{"cycle": 0, "context": 0, "pc": 0, "mnemonic": "LI"}]
+    "instructions": [{"cycle": 0, "context": 0, "pc": 0, "mnemonic": "LI"}],
+    "mem_writes": []
   },
   "passed": true,
   "min_slack": 0,
@@ -161,9 +206,31 @@ JSON certificates use format `janus-certificate/v2`:
 }
 ```
 
+When a spec has a scenario, the certificate additionally carries top-level
+`scenario_sha256` and `witness.scenario`:
+
+```json
+{
+  "scenario_sha256": "<hash of canonical resolved scenario>",
+  "witness": {
+    "scenario": {
+      "entry0": 0,
+      "entry1": 191,
+      "cycles": 13600,
+      "inputs": [{"cycle": 0, "value": 1}, "..."]
+    },
+    "mem_writes": [
+      {"cycle": 13351, "context": 1, "pc": 227, "address": 256, "size": 4, "value": 1}
+    ]
+  }
+}
+```
+
 The certificate embeds the canonical contract and full witness, so a consumer does not need
 the original YAML or the ISS to check it. Markdown reports include the same identity fields,
-constraint table, full edge list, instruction issue trace and the verification command.
+scenario table, constraint table, full edge list, instruction issue trace, data-memory write
+table and the verification command. The 13,600-cycle workbench certificate is about 0.8 MB
+of JSON because the witness keeps the full instruction and write trace.
 
 ## What verification checks
 
@@ -175,12 +242,21 @@ constraint table, full edge list, instruction issue trace and the verification c
    checks `contract_sha256`.
 3. If `--source` is given, assembles the source and compares its image digest with
    `image_sha256`.
-4. Validates the witness structure: cycles within the trace horizon, strictly increasing
-   edge cycles, alternating edge levels, and well-formed instruction records.
-5. Re-evaluates every constraint from the embedded contract and witness, computes pass/fail
-   and worst slack, and rejects the certificate if any stored check, verdict or slack value
-   disagrees. Stored verdicts are never trusted.
-6. Returns success only if verification passes and the recomputed claim passes.
+4. Validates witness structure: cycles within the trace horizon, strictly increasing edge
+   cycles, alternating edge levels, and well-formed instruction records.
+5. If a scenario is present, requires top-level `scenario_sha256`, validates entry
+   addresses within instruction memory, the horizon, strictly increasing input cycles
+   within the horizon and input values using only `INPUT_MASK` bits, and checks the
+   canonical scenario digest. Any certificate with a `write_cadence` constraint must embed
+   a scenario.
+6. Validates every `mem_writes` record: strictly increasing cycles within the trace,
+   valid context and PC, size 1/2/4, aligned data-memory range, value fitting the size, and
+   a match to an `SB`/`SH`/`SW` instruction at that cycle/context/PC with the same size.
+   This checks record consistency with the issue trace; it does not re-execute the store.
+7. Re-evaluates every constraint from the embedded contract, edge lists and write records,
+   computes pass/fail and worst slack, and rejects the certificate if any stored check,
+   verdict or slack value disagrees. Stored verdicts are never trusted.
+8. Returns success only if verification passes and the recomputed claim passes.
 
 The output is deterministic: the same program and spec produce identical JSON.
 
@@ -188,15 +264,16 @@ The output is deterministic: the same program and spec produce identical JSON.
 
 | It proves | It does not prove |
 |---|---|
-| For the recorded input conditions, the witness edge trace satisfies the declared timing contract, with recomputed slack | That the program meets the timing contract for all possible inputs or paths |
+| For the recorded input conditions, the witness edge trace and data-memory stores satisfy the declared contract, with recomputed slack | That the program meets the contract for all possible inputs, schedules or paths |
 | Stored results and verdicts are consistent with the embedded contract and witness | That the checker or ISS itself is free of bugs |
+| Scenario inputs are well-formed, bound by digest, and the write records agree structurally with the recorded store instructions | That the embedded scenario actually produced the witness trace (the checker does not replay inputs) or that every store instruction is represented; `scenario_sha256` is a digest, not a signature |
 | With `--source`, the certificate is bound to the exact assembled image bytes | That the program was actually loaded and ran on silicon |
-| Separately, `test_timing_certificates_match_rtl` shows the ISS edge lists match RTL top-level pins for the example programs | A formal equivalence proof for arbitrary firmware |
+| Separately, `test_timing_certificates_match_rtl` shows ISS pin-edge lists match RTL top-level pins, and `test_workbench_capture` shows the RTL capture stores follow the 10-cycle cadence | A formal equivalence proof for arbitrary firmware or a generic RTL witness/checker link |
 
-The RTL cross-check is deliberately separated: the certificate's checker does not need a
-simulator, and the cocotb test is the bridge from the ISS witness to the RTL pins. A future
-extension could export an RTL witness and run the same checker on it; that is not claimed
-here.
+The RTL cross-checks are deliberately separated: the certificate's checker does not need a
+simulator, and the cocotb tests are the bridge from the ISS witness claims to RTL behavior.
+A future extension could export an RTL witness and run the same checker on it; that is not
+claimed here.
 
 ## Tests
 
@@ -204,14 +281,25 @@ here.
 
 - synthetic perfect grids, one-cycle errors, tolerance boundaries, period boundaries,
   `skip_first`/`skip_last`, pulse widths, gated checks and offsets;
+- `write_cadence` pass/fail, tolerance boundaries, missing/duplicate/wrong-context/
+  out-of-order stores, and spec validation;
+- scenario parsing/validation and the real workbench finite-scenario certificate
+  (8 samples at cycles 13,351..13,421, values `[1,1,5,5,1,1,5,5]`);
 - spec validation errors;
-- the three real program certificates, determinism, and Markdown/JSON output;
+- the three protocol certificates and the workbench certificate, determinism, and
+  Markdown/JSON output;
 - self-contained verification without a source, and source-bound verification;
 - tamper rejection: changed witness edge, non-alternating edges, edited verdict/check/slack,
   edited contract without matching digest, wrong source image, wrong certificate format;
+- scenario tampering (digest, input value/cycle/order, horizon, deletion) and
+  data-memory-write tampering (missing/duplicate/out-of-order/aligned/range/size/value/
+  instruction mismatch);
 - a deliberately broken UART timing constant (`UART_TX_BIT_WAIT` changed from 206 to 204)
   that makes generation fail and whose valid certificate of failure also verifies as a
-  failing claim;
+  failing claim, plus a broken workbench cadence spec whose failing certificate verifies as
+  a failing claim;
 - CLI `--check`, `--verify`, `--quiet` and `--output` paths.
 
-The RTL-side evidence is `test_timing_certificates_match_rtl` in `test/test_protocols.py`.
+The RTL-side evidence is `test_timing_certificates_match_rtl` in `test/test_protocols.py`
+for pin edges, and the data-memory write monitor in `test/test_workbench.py` for the
+workbench store cadence.
