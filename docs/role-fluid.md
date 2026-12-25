@@ -1,15 +1,16 @@
 # Role-fluid modes
 
 JANUS has two hardware contexts and one frozen RTL design. The same pair of contexts is
-used three different ways by firmware; none of the role changes touches RTL.
+composed four ways by firmware; none of the role changes touches RTL.
 
 | Mode | Context 0 | Context 1 | What changes at runtime |
 |---|---|---|---|
 | [Bridge](#bridge) | UART peer | SPI peer | Bytes cross through two shared-memory rings in both directions |
 | [Workbench](#workbench) | UART command/control plane | Exact-timing SPI and capture data plane | A host shell drives a timing-critical data plane |
+| [Live role handoff](#live-role-handoff) | UART shell, then data plane | Data plane, then UART shell | Both contexts swap shell and data roles mid-capture, then can swap back |
 | [Supervisor](#supervisor) | Heartbeat monitor, watchdog and UART commands | Worker heartbeat | A stalled worker makes the supervisor hand back to the bootloader for a new image |
 
-All three demos run on the 25 MHz hardened design (RTL commit `8f7c894`, the GDS/GL-green
+All four demos run on the 25 MHz hardened design (RTL commit `8f7c894`, the GDS/GL-green
 build). The context schedule is deterministic: context 0 issues on even cycles and context
 1 on odd cycles.
 
@@ -97,6 +98,59 @@ Shared data memory:
 | `0x100` | 256-word capture buffer |
 | `0x500` | 64-byte line buffer |
 
+## Live role handoff
+
+`programs/role_handoff.s` puts the same shell and data-role code in both contexts. Context 0
+starts as the UART shell and context 1 as the capture data plane; a `CAPM <n>` command
+migrates a live capture between them and swaps roles, and a second `CAPM` swaps back, with
+no reset, reflash or new image.
+
+Commands:
+
+| Command | Reply | Notes |
+|---|---|---|
+| `PING` | `PONG\r\n` | Control-plane round trip |
+| `WHO` | `I 0\r\n` or `I 1\r\n` | Reads the hardware `IO_CTX_ID` of the shell context |
+| `CAP <n>` | `C <hex samples>\r\n` | 1–256 samples in the current data context |
+| `CAPM <n>` | `C <hex samples>\r\n` | Even `2 <= n <= 256`; captures `n/2`, swaps roles, captures `n/2` |
+
+For a capture the shell publishes an absolute target `S = CYCLE + 401` in shared memory.
+The odd constant flips issue-slot parity so `S` lands on the data context's slot. The data
+context stores samples at `S+2, S+12, ...` every 10 cycles. The old shell takes over the
+second half at `S+43`: the nominal `S+40` belongs to the old data context, so live handoff
+costs a deterministic **+1 cycle phase step**. For `CAPM 8`, the eight store offsets from
+the first store are `[0, 10, 20, 30, 41, 51, 61, 71]`, owned by contexts
+`[1, 1, 1, 1, 0, 0, 0, 0]`. After the capture, the old data context re-initializes UART,
+waits for status, prints the full response and becomes the shell; the old shell becomes
+the data role.
+
+Shared mailbox:
+
+| Address | Meaning |
+|---|---|
+| `0x000` | command (`0` idle, `2` CAP, `3` CAPM) |
+| `0x004` | sample count |
+| `0x008` | status (`0` busy, `1` done) |
+| `0x00C` | ready magic `0x4A4E` |
+| `0x010` | start cycle `S` |
+| `0x014` | capture stride (10) |
+| `0x018` | split `n/2` |
+| `0x100` | 256-word capture buffer |
+| `0x500` | 64-byte line buffer |
+
+Evidence in `test/test_role_handoff.py`:
+
+- `test_role_handoff_live_swap_and_back`: `WHO` reports `I 0`; `CAPM 8` while `ui_in[2]`
+  toggles returns eight samples matching data memory; a monitor on the RTL data-memory
+  write port asserts the eight store addresses, raw values and issuing contexts exactly
+  `[1,1,1,1,0,0,0,0]` at offsets `[0,10,20,30,41,51,61,71]`; `WHO` then reports `I 1`; a
+  normal `CAP 4` is owned entirely by context 0 every 10 cycles; a second `CAPM 8` swaps
+  the roles back with contexts `[0,0,0,0,1,1,1,1]`; and final `WHO` reports `I 0`.
+- `programs/role_handoff.timing.yaml` is the matching finite-scenario certificate: 16,100
+  cycles, 55 explicit input transitions, and one `write_cadence` check declaring the
+  per-store contexts and offsets at tolerance 0. The ISS witness has stores at cycles
+  `15,929..16,000` with values `[5,5,1,1,5,5,1,1]`.
+
 ## Supervisor
 
 `programs/supervisor.s` turns the contexts into a supervisor and a worker. Context 0
@@ -144,9 +198,10 @@ Limitations, stated explicitly:
 cd test
 make WAVES=0 COCOTB_TEST_MODULES=test_bridge
 make WAVES=0 COCOTB_TEST_MODULES=test_workbench
+make WAVES=0 COCOTB_TEST_MODULES=test_role_handoff
 make WAVES=0 COCOTB_TEST_MODULES=test_supervisor
 ```
 
 The full RTL suite runs all modules via `make WAVES=0`. `test/Makefile` includes
-`test_bridge`, `test_workbench` and `test_supervisor` alongside the core, bootloader and
-protocol modules.
+`test_bridge`, `test_workbench`, `test_role_handoff` and `test_supervisor` alongside the
+core, bootloader and protocol modules.

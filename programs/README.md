@@ -31,6 +31,7 @@ tests measure the resulting waveforms.
 | I2C | SCL = pin 16 (`uio[0]`), SDA = pin 17 (`uio[1]`) | 7-bit address, controller write/read, repeated START, ACK/NACK | 62 cycles/bit = 403,226 Hz; SCL low 32, high 30; SDA changes 12 cycles after SCL falls, sampled 14 after it rises | `i2c_write.s`, `i2c_read.s` | `test_i2c_write`, `test_i2c_read`, `test_i2c_write_nack`, `test_i2c_bit_timing` |
 | UART <-> SPI bridge | UART pins plus SPI pins | Two contexts, shared-memory rings | UART 218 cycles/bit; SPI 26 cycles/bit | `bridge_uart_spi.s` | `test_bridge_uart_spi_one_byte`, `test_bridge_uart_spi_multibyte`, `test_bridge_uart_spi_sixteen_bytes`, `test_bridge_reset_mid_transfer`, `test_bridge_uart_to_spi_ring_full` |
 | Workbench | UART pins plus SPI pins and capture input | Control context + timing-critical data context | UART 218 cycles/bit; SPI 26 cycles/bit; capture every 10 cycles (2.5 Msps) | `workbench.s` | `test_workbench_ping_and_spi`, `test_workbench_capture` |
+| Role handoff | UART pins plus capture input | Two contexts each run both shell and data roles | UART 218 cycles/bit; capture every 10 cycles, with a deterministic +1 cycle phase step at the mid-capture handoff | `role_handoff.s` | `test_role_handoff_live_swap_and_back` |
 | Supervisor | UART pins plus shared `dmem` heartbeat | Supervisor/watchdog + worker contexts | Watchdog handoff measured at 6,571 cycles (~263 µs) | `supervisor.s` | `test_supervisor_watchdog_image_replacement` |
 
 I2C is open-drain: `PIN_OUT` bits 16/17 stay zero, `PIN_DIR` bit = 1 pulls the
@@ -41,13 +42,15 @@ with `python -m janus timing programs/uart_tx.s --check`; to get a portable arti
 write JSON with `--format json -o uart.cert.json` and verify it with
 `python -m janus timing --verify uart.cert.json --source programs/uart_tx.s --quiet`.
 The certificate embeds a contract, finite witness trace, data-memory write records and,
-for a scenario spec such as `workbench.timing.yaml`, the resolved input schedule bound by
-digest. The verifier recomputes every check without rerunning the ISS; see
-[`docs/timing.md`](../docs/timing.md) for the schema, verification rules and scope.
-CI both checks and verifies every spec, and `test_timing_certificates_match_rtl`
-asserts that the RTL pin edges match the ISS certificate. For the workbench capture
-certificate, `test_workbench_capture` separately asserts the 8-store, 10-cycle cadence
-observed on the RTL data-memory write port.
+for a scenario spec such as `workbench.timing.yaml` or `role_handoff.timing.yaml`, the
+resolved input schedule bound by digest. The verifier recomputes every check without
+rerunning the ISS; see [`docs/timing.md`](../docs/timing.md) for the schema, verification
+rules and scope. CI both checks and verifies every spec, and
+`test_timing_certificates_match_rtl` asserts that the RTL pin edges match the ISS
+certificate. For the workbench capture certificate, `test_workbench_capture` separately
+asserts the 8-store, 10-cycle cadence observed on the RTL data-memory write port; for the
+role-handoff certificate, `test_role_handoff_live_swap_and_back` asserts the per-store
+issuer contexts and offsets on the same port.
 
 `test_protocol_programs_lockstep` also runs `uart_tx.s`, `spi_tx.s` and
 `i2c_write.s` on the RTL and the Python ISS cycle-for-cycle and compares both
@@ -55,7 +58,7 @@ architectural state and data memory.
 
 ## Role-fluid demos
 
-The same two contexts are composed three ways without RTL changes. Full memory layouts,
+The same two contexts are composed four ways without RTL changes. Full memory layouts,
 command sets and evidence are in [`docs/role-fluid.md`](../docs/role-fluid.md).
 
 ### Bridge — `bridge_uart_spi.s`
@@ -97,6 +100,37 @@ buffer, covering 102.4 µs. `SPI.W` accepts 1–31 hex bytes on SPI mode 0 and
 returns the MISO bytes. The tests check PING, a two-byte SPI transfer with an
 independent SPI slave, and an eight-sample capture against both the expected
 waveform and data memory.
+
+### Live role handoff — `role_handoff.s`
+
+Both contexts contain the same shell and data-role code. Initially context 0 is the UART
+shell and context 1 is the capture data plane. Commands are:
+
+```
+PING                 -> PONG
+WHO                  -> I 0 or I 1 (reads IO_CTX_ID)
+CAP <n>              -> C <hex PIN_IN samples>    (1 <= n <= 256)
+CAPM <n>             -> C <hex PIN_IN samples>    (even 2 <= n <= 256)
+```
+
+`CAPM` splits the capture in half: the current data context stores the first half, then
+the two contexts swap roles mid-capture and the old shell stores the second half, after
+which the old data context becomes the shell and prints the response. A second `CAPM`
+swaps the roles back, with no reset, reflash or new image. The shell publishes an absolute
+start cycle `S = CYCLE + 401`; the odd constant flips issue-slot parity so `S` belongs to
+the data context. The first half stores at `S+2, S+12, ...`; the second starts at `S+43`
+because `S+40` belongs to the old data context, giving a deterministic **+1 cycle parity
+step** at the handoff (`[0,10,20,30,41,51,61,71]` for `CAPM 8`). Each half keeps the
+10-cycle capture stride.
+
+Shared mailbox: `0x000` command (2 CAP, 3 CAPM), `0x004` argument, `0x008` status, `0x00C`
+ready magic `0x4A4E`, `0x010` start cycle, `0x014` stride 10, `0x018` split, `0x100`
+capture buffer, `0x500` line buffer. `test_role_handoff_live_swap_and_back` sends `WHO`
+and `CAPM 8`, verifies the UART response against data memory, monitors the RTL write port
+for the eight stores and their issuing contexts, then checks `WHO`, a normal `CAP 4` in
+the new shell context, a second `CAPM 8` with swapped contexts, and `WHO` again.
+`programs/role_handoff.timing.yaml` certifies the first handoff's per-store contexts and
+offsets.
 
 ### Supervisor — `supervisor.s`
 

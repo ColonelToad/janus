@@ -5,9 +5,10 @@ two-context RTL core, both SRAMs, the pin block and the loader are in place, the
 tests and lockstep simulation are green, and the 25 MHz hardened build passed GDS,
 gate-level simulation and precheck (`8f7c894`). The UART, SPI and I2C firmware library is
 verified with independent pin-level agents. The same two contexts run as a UART <-> SPI
-bridge, a control/data workbench and a supervisor/worker pair, and `janus timing` emits
-machine-checkable timing certificates whose edge lists match the RTL, including a
-role-level finite-scenario store-cadence claim for the workbench capture loop.
+bridge, a control/data workbench, a live shell/data role handoff and a supervisor/worker
+pair, and `janus timing` emits machine-checkable timing certificates whose edge lists match
+the RTL, including role-level finite-scenario store-cadence claims for the workbench
+capture loop and the live role handoff.
 
 Target: 8x4 tiles (~1.0 mm²) on IHP SG13CMOS5L, using Tiny Tapeout's `ttihp27a` flow.
 
@@ -17,7 +18,8 @@ Target: 8x4 tiles (~1.0 mm²) on IHP SG13CMOS5L, using Tiny Tapeout's `ttihp27a`
    firmware.
 2. **Cycle-accurate timing.** Firmware can place pin transitions on exact cycles.
 3. **Concurrency that composes.** Two hardware contexts can run independent protocols and
-   combine into roles: bridge peers, control/data split, or supervisor/worker.
+   combine into roles: bridge peers, control/data split, live shell/data swap, or
+   supervisor/worker.
 4. **Verifiable.** RTL, assembler and simulator share one ISA definition, a lockstep
    test harness and checkable timing evidence.
 
@@ -79,7 +81,9 @@ seconds at 25 MHz, which is far longer than any protocol transaction.
 
 Because a context resumes on its next own slot, a wait of `n` cycles from an even slot
 returns on the next even cycle at or after the deadline. Firmware examples and the ISS
-account for this explicitly; the assembler does not hide it.
+account for this explicitly; the assembler does not hide it. Handing a timing-critical role
+from one context to the other therefore incurs a deterministic +1 cycle parity step, which
+the live role-handoff capture certifies per store.
 
 ## I/O
 
@@ -125,18 +129,20 @@ packet format is documented so any host can load a program.
 
 The two contexts have separate PCs and register files but share data memory and a
 deterministic alternating issue slot. That makes the pair composable without new RTL. The
-three demonstrated modes are documented with their memory layouts and measurements in
+four demonstrated compositions are documented with their memory layouts and measurements in
 [`role-fluid.md`](role-fluid.md):
 
 | Mode | Context 0 | Context 1 | Mechanism |
 |---|---|---|---|
 | Bridge | UART peer | SPI peer | Two lock-free shared-memory rings; overflow counters on full |
 | Workbench | UART command/control plane | exact-timing SPI/capture data plane | Request/status mailbox; capture every 10 cycles |
+| Live role handoff | UART shell, then data plane | data plane, then UART shell | Mid-capture swap via shared mailbox; deterministic +1 cycle handoff parity step |
 | Supervisor | heartbeat monitor, watchdog, UART | worker heartbeat | Watchdog writes `BOOT_REQ`; bootloader replaces the image over UART with no external reset |
 
-All three are firmware-only. In supervisor mode the whole image (both contexts) is replaced
+All four are firmware-only. In supervisor mode the whole image (both contexts) is replaced
 through the bootloader, not context 1 in isolation. The watchdog is firmware in context 0,
-not a hardware block.
+not a hardware block. Live role handoff swaps which already-running context owns the shell
+and data roles; it is not a hardware context reset or per-context image load.
 
 ## Toolchain
 
@@ -156,7 +162,7 @@ not a hardware block.
 - `sw/janus/__main__.py` — `asm`, `run`, `disasm`, `isa`, `image`, `flash` and `timing`
   commands.
 - `programs/` — example firmware and protocol libraries (`programs/lib/`), including the
-  bridge, workbench and supervisor role demos, documented in
+  bridge, workbench, role-handoff and supervisor demos, documented in
   [`programs/README.md`](../programs/README.md) and [`role-fluid.md`](role-fluid.md).
 
 Python is used where iteration speed and cocotb integration dominate. C++ or Rust will
@@ -173,17 +179,19 @@ it the right choice.
    RTL and ISS over long runs.
 4. **Protocol agents** — cocotb UART/SPI/I2C masters and slaves check the firmware against
    independent models; the bootloader already has a pin-level UART host model.
-5. **Role-fluid tests** — bridge, workbench and supervisor demos exercise the same two
-   contexts in three compositions on RTL, including reset recovery, overflow and an
-   image-replacement hand-back over UART. The workbench capture test also monitors the RTL
-   data-memory write port to assert the certificate's eight-store, 10-cycle cadence.
+5. **Role-fluid tests** — bridge, workbench, live role handoff and supervisor demos
+   exercise the same two contexts in four compositions on RTL, including reset recovery,
+   overflow, a mid-capture role swap and an image-replacement hand-back over UART. The
+   workbench capture test monitors the RTL data-memory write port for the certificate's
+   eight-store, 10-cycle cadence; the role-handoff test checks per-store issuing contexts
+   and offsets across two live swaps.
 6. **Checkable timing certificates** — `janus timing` embeds a declarative contract and
    finite witness trace (edges, instructions, data-memory stores, and optionally a resolved
    input scenario); `janus timing --verify` re-evaluates the contract from the witness
    without rerunning the ISS, validates scenario/store records, rejects tampering, binds
    the assembled image digest and is exercised in CI. The RTL edge-list comparison test
-   matches the protocol certificates against simulation pins; the workbench cadence is
-   matched by the RTL write-port monitor.
+   matches the protocol certificates against simulation pins; the workbench and
+   role-handoff cadences are matched by the RTL write-port monitors.
 7. **Gate-level simulation** — boot a smoke image over the UART pins on the hardened
    netlist and check its pin outputs. Protocol and role tests run at RTL; the gate-level
    flow is a boot smoke test, not a full protocol rerun.

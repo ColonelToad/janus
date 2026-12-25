@@ -30,7 +30,7 @@ being baked into fixed UART/SPI/I2C blocks.
 The ISA is defined once in [`isa/isa.yaml`](../isa/isa.yaml) and drives the assembler, the
 instruction-set simulator, the RTL constants and the [ISA reference](isa.md). See
 [architecture.md](architecture.md) for the design and timing model,
-[role-fluid.md](role-fluid.md) for the bridge, workbench and supervisor modes,
+[role-fluid.md](role-fluid.md) for the bridge, workbench, live handoff and supervisor demos,
 [case-study.md](case-study.md) for the one-page overview and evidence summary,
 [boot.md](boot.md) for the loader packet format, error codes and host commands, and
 [timing.md](timing.md) for the checkable timing certificates, contract/witness/checker
@@ -48,10 +48,11 @@ make
 The bootloader tests send framed images on `ui_in[0]` and read the `'K'`/`'N'` responses
 on `uo_out[0]`. The protocol tests drive UART on pins 0/8, SPI on pins 1/9/10/11 and I2C on
 `uio[0:1]` with independent pin-level agents. The same two contexts are also tested as a
-UART <-> SPI bridge, a UART command workbench with SPI/capture, and a supervisor/worker
-pair that returns to the bootloader and replaces the image over UART without an external
-reset. See [`programs/README.md`](../programs/README.md) for the firmware matrix and
-[`role-fluid.md`](role-fluid.md) for the three modes. To send an image to real hardware over a USB-UART adapter at 115200 8N1
+UART <-> SPI bridge, a UART command workbench with SPI/capture, a live role-handoff capture
+that swaps shell and data roles mid-capture, and a supervisor/worker pair that returns to
+the bootloader and replaces the image over UART without an external reset. See
+[`programs/README.md`](../programs/README.md) for the firmware matrix and
+[`role-fluid.md`](role-fluid.md) for the four demos. To send an image to real hardware over a USB-UART adapter at 115200 8N1
 (adapter TX to `ui[0]`, adapter RX to `uo[0]`, common ground):
 
 ```sh
@@ -65,7 +66,8 @@ pip install -r sw/requirements.txt
 python -m pytest sw/tests
 ```
 
-Generate a timing certificate for the UART, SPI, I2C or workbench example and verify it:
+Generate a timing certificate for the UART, SPI, I2C, workbench or role-handoff example
+and verify it:
 
 ```sh
 export PYTHONPATH=sw
@@ -73,6 +75,7 @@ python -m janus timing programs/uart_tx.s --check
 python -m janus timing programs/spi_tx.s --check
 python -m janus timing programs/i2c_write.s --check
 python -m janus timing programs/workbench.s --check
+python -m janus timing programs/role_handoff.s --check
 python -m janus timing programs/uart_tx.s --format json -o /tmp/uart.cert.json
 python -m janus timing --verify /tmp/uart.cert.json --source programs/uart_tx.s --quiet
 ```

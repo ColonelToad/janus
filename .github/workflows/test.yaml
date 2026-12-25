@@ -44,6 +44,7 @@ jobs:
           python -m janus asm programs/i2c_read.s -o /tmp/i2c_read.bin
           python -m janus asm programs/bridge_uart_spi.s -o /tmp/bridge_uart_spi.bin
           python -m janus asm programs/workbench.s -o /tmp/workbench.bin
+          python -m janus asm programs/role_handoff.s -o /tmp/role_handoff.bin
           python -m janus asm programs/supervisor.s -o /tmp/supervisor.bin
         env:
           PYTHONPATH: sw

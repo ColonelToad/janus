@@ -210,7 +210,7 @@ def test_real_program_certificates_pass(name):
     assert all(check.samples > 0 for check in certificate.checks)
     assert certificate.signals
     payload = json.loads(certificate.to_json())
-    assert payload["format"] == "janus-certificate/v3"
+    assert payload["format"] == "janus-certificate/v4"
     assert payload["name"] == name
     assert payload["passed"] is True
     assert payload["contract"]["name"] == name
@@ -326,6 +326,8 @@ def _cadence_spec(**overrides):
         "tolerance": 0,
         "context": 1,
     }
+    if "contexts" in overrides and "context" not in overrides:
+        constraint.pop("context")
     constraint.update(overrides)
     return parse_spec(
         {
@@ -337,10 +339,14 @@ def _cadence_spec(**overrides):
 
 
 def _cadence_writes(cycles, *, address=0x100, stride=4, context=1):
+    if isinstance(context, (list, tuple)):
+        contexts = list(context)
+    else:
+        contexts = [context] * len(cycles)
     return [
         MemWriteEvent(
             cycle=cycle,
-            context=context,
+            context=contexts[index],
             pc=0x20,
             address=address + index * stride,
             size=4,
@@ -517,7 +523,7 @@ def test_workbench_role_certificate_passes_and_verifies(tmp_path, capsys):
     assert [write.value for write in cap_writes] == [1, 1, 5, 5, 1, 1, 5, 5]
 
     payload = json.loads(certificate.to_json())
-    assert payload["format"] == "janus-certificate/v3"
+    assert payload["format"] == "janus-certificate/v4"
     assert payload["witness"]["scenario"] == certificate.scenario
     assert payload["scenario_sha256"] == certificate.scenario_sha256
     assert payload["contract_sha256"] == certificate.contract_sha256
@@ -756,3 +762,169 @@ def test_cli_timing_output_and_check(tmp_path, capsys):
     summary = capsys.readouterr().out
     assert "spi_tx: PASS" in summary
     assert "min slack 0" in summary
+
+def test_write_cadence_contexts_and_offsets():
+    spec = _cadence_spec(contexts=[1, 1, 0], offsets=[0, 10, 21])
+    writes = _cadence_writes([5, 15, 26], context=[1, 1, 0])
+    check = evaluate(spec, {"tx": []}, mem_writes=writes)[0]
+    assert check.passed and check.slack == 0 and check.samples == 3
+    assert check.max_error == 0 and check.jitter == 0
+    assert check.extra["contexts"] == [1, 1, 0]
+    assert check.extra["offsets"] == [0, 10, 21]
+    assert "context" not in check.extra
+    assert check.extra["store_cycles"] == [5, 15, 26]
+
+    # Wrong issuer at the handoff store is rejected.
+    wrong_context = _cadence_writes([5, 15, 26], context=[1, 0, 0])
+    check = evaluate(spec, {"tx": []}, mem_writes=wrong_context)[0]
+    assert not check.passed
+    assert "store at 0x104 cycle 15 in context 0, expected context 1" in check.detail
+
+    # Explicit offsets measure from the first store, allowing the +1 step.
+    drifted = _cadence_writes([5, 15, 25], context=[1, 1, 0])
+    check = evaluate(spec, {"tx": []}, mem_writes=drifted)[0]
+    assert not check.passed and check.max_error == -1 and check.slack == -1
+    check = evaluate(
+        _cadence_spec(contexts=[1, 1, 0], offsets=[0, 10, 21], tolerance=1),
+        {"tx": []},
+        mem_writes=drifted,
+    )[0]
+    assert check.passed and check.max_error == -1 and check.slack == 0
+
+
+def test_write_cadence_contexts_and_offsets_validation():
+    cases = [
+        ({"context": 1, "contexts": [1, 1, 0]}, "both context and contexts"),
+        ({"contexts": 1}, "contexts must be a list"),
+        ({"contexts": [1, 1]}, "contexts must contain exactly 3 entries"),
+        ({"contexts": [1, -1, 0]}, "contexts\\[1\\] must be non-negative"),
+        ({"contexts": [1, True, 0]}, "contexts\\[1\\] must be an integer"),
+        ({"offsets": 1}, "offsets must be a list"),
+        ({"offsets": [0, 10]}, "offsets must contain exactly 3 entries"),
+        ({"offsets": [1, 10, 20]}, "offsets\\[0\\] must be 0"),
+        ({"offsets": [0, 10, 10]}, "offsets must be strictly increasing"),
+        ({"offsets": [0, 10, 5]}, "offsets must be strictly increasing"),
+        ({"offsets": [0, True, 20]}, "offsets\\[1\\] must be an integer"),
+    ]
+    for overrides, message in cases:
+        with pytest.raises(TimingError, match=message):
+            _cadence_spec(**overrides)
+
+
+def test_role_handoff_certificate_passes_and_verifies(tmp_path, capsys):
+    source = REPO / "programs" / "role_handoff.s"
+    spec = REPO / "programs" / "role_handoff.timing.yaml"
+    certificate = certify_file(source, spec)
+    assert not certificate.halted
+    assert certificate.passed and certificate.min_slack == 0
+    assert certificate.cycles == 16100
+    assert len(certificate.checks) == 1
+    check = certificate.checks[0]
+    assert check.type == "write_cadence"
+    assert check.samples == 8 and check.max_error == 0 and check.slack == 0
+    assert check.extra["contexts"] == [1, 1, 1, 1, 0, 0, 0, 0]
+    assert check.extra["offsets"] == [0, 10, 20, 30, 41, 51, 61, 71]
+    assert "context" not in check.extra
+    assert check.extra["store_cycles"] == [
+        15929, 15939, 15949, 15959, 15970, 15980, 15990, 16000
+    ]
+
+    assert certificate.scenario is not None
+    assert certificate.scenario["entry0"] == 0
+    assert certificate.scenario["entry1"] == 196
+    assert certificate.scenario["cycles"] == 16100
+    assert len(certificate.scenario["inputs"]) == 55
+    assert len(certificate.scenario_sha256) == 64
+
+    cap_writes = [
+        write
+        for write in certificate.mem_writes
+        if 0x100 <= write.address < 0x120
+    ]
+    assert [write.address for write in cap_writes] == [
+        0x100 + 4 * i for i in range(8)
+    ]
+    assert [write.context for write in cap_writes] == [1, 1, 1, 1, 0, 0, 0, 0]
+    assert [write.value for write in cap_writes] == [5, 5, 1, 1, 5, 5, 1, 1]
+    assert all(write.size == 4 for write in cap_writes)
+
+    payload = json.loads(certificate.to_json())
+    assert payload["format"] == "janus-certificate/v4"
+    assert payload["witness"]["scenario"] == certificate.scenario
+    assert payload["scenario_sha256"] == certificate.scenario_sha256
+    assert payload["contract"]["constraints"][0]["contexts"] == [
+        1, 1, 1, 1, 0, 0, 0, 0
+    ]
+    assert payload["contract"]["constraints"][0]["offsets"] == [
+        0, 10, 20, 30, 41, 51, 61, 71
+    ]
+
+    path = tmp_path / "role_handoff.cert.json"
+    path.write_text(certificate.to_json(), encoding="utf-8")
+    self_contained = verify_certificate_file(path)
+    assert self_contained.to_json() == certificate.to_json()
+    verified = verify_certificate_file(path, source=source)
+    assert verified.to_json() == certificate.to_json()
+    assert main(
+        ["timing", "--verify", str(path), "--source", str(source), "--quiet"]
+    ) == 0
+    assert "role_handoff_capture: VERIFIED PASS" in capsys.readouterr().out
+    assert main(
+        ["timing", str(source), "--spec", str(spec), "--check", "--quiet"]
+    ) == 0
+    assert "role_handoff_capture: PASS" in capsys.readouterr().out
+
+
+def test_role_handoff_certificate_tampering_is_rejected():
+    source = REPO / "programs" / "role_handoff.s"
+    spec = REPO / "programs" / "role_handoff.timing.yaml"
+    base = json.loads(certify_file(source, spec).to_json())
+
+    # The per-store context sequence and explicit offsets are bound by the
+    # contract digest.
+    tampered = copy.deepcopy(base)
+    tampered["contract"]["constraints"][0]["contexts"][4] = 1
+    with pytest.raises(TimingError, match="contract digest"):
+        verify_certificate_dict(tampered)
+    tampered = copy.deepcopy(base)
+    tampered["contract"]["constraints"][0]["offsets"][4] = 40
+    with pytest.raises(TimingError, match="contract digest"):
+        verify_certificate_dict(tampered)
+
+    # Re-labelling the handoff store's issuer to another valid context breaks
+    # consistency with the instruction trace and the stored check results.
+    tampered = copy.deepcopy(base)
+    handoff = next(
+        write
+        for write in tampered["witness"]["mem_writes"]
+        if write["address"] == 0x110
+    )
+    handoff["context"] = 1
+    with pytest.raises(TimingError, match="does not match a store instruction"):
+        verify_certificate_dict(tampered)
+
+    # Changing a capture-store cycle likewise breaks trace/store consistency.
+    tampered = copy.deepcopy(base)
+    cap = next(
+        write
+        for write in tampered["witness"]["mem_writes"]
+        if write["address"] == 0x110
+    )
+    cap["cycle"] += 1
+    with pytest.raises(TimingError, match="does not match a store instruction|checks do not match"):
+        verify_certificate_dict(tampered)
+
+    # A certificate with a wrong claimed sequence cannot simply keep its
+    # stored PASS verdict.
+    tampered = copy.deepcopy(base)
+    tampered["checks"][0]["contexts"] = [1, 1, 1, 1, 1, 1, 1, 1]
+    with pytest.raises(TimingError, match="checks do not match"):
+        verify_certificate_dict(tampered)
+
+    # Scenario and source binding remain enforced for this image too.
+    tampered = copy.deepcopy(base)
+    tampered["witness"]["scenario"]["inputs"][1]["value"] = 0x03
+    with pytest.raises(TimingError, match="scenario digest"):
+        verify_certificate_dict(tampered)
+    with pytest.raises(TimingError, match="source image digest"):
+        verify_certificate_dict(base, source=REPO / "programs" / "workbench.s")

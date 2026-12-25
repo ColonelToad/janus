@@ -1,0 +1,87 @@
+# Live role-handoff finite-scenario certificate.
+#
+# Scenario: context 0 starts at `ctx0` (shell) and context 1 at `ctx1`
+# (data). A host drives an 8N1 UART line on ui_in[0] at 218 cycles/bit,
+# starting at cycle 200:
+#   "CAPM 8\r"
+# At cycle 15800 ui_in[2] begins toggling every 20 cycles (a 40-cycle square
+# wave) around the capture window. The run lasts 16100 cycles and never halts.
+#
+# Claim: the eight captured PIN_IN words are stored into dmem[0x100 + 4*i]
+# (i=0..7) in order. Context 1 owns stores 0..3 at offsets 0,10,20,30;
+# context 0 owns stores 4..7 at offsets 41,51,61,71. The 41-cycle offset
+# encodes the deterministic +1 cycle parity step forced by the alternating
+# issue slots at the live context handoff; each half keeps a 10-cycle stride.
+name: role_handoff_capture
+scenario:
+  entry0: ctx0
+  entry1: ctx1
+  cycles: 16100
+  inputs:
+    - {cycle: 0, value: 0x01}
+    - {cycle: 200, value: 0x00}
+    - {cycle: 418, value: 0x01}
+    - {cycle: 854, value: 0x00}
+    - {cycle: 1726, value: 0x01}
+    - {cycle: 1944, value: 0x00}
+    - {cycle: 2162, value: 0x01}
+    - {cycle: 2380, value: 0x00}
+    - {cycle: 2598, value: 0x01}
+    - {cycle: 2816, value: 0x00}
+    - {cycle: 3906, value: 0x01}
+    - {cycle: 4124, value: 0x00}
+    - {cycle: 4342, value: 0x01}
+    - {cycle: 4560, value: 0x00}
+    - {cycle: 5650, value: 0x01}
+    - {cycle: 5868, value: 0x00}
+    - {cycle: 6086, value: 0x01}
+    - {cycle: 6304, value: 0x00}
+    - {cycle: 6522, value: 0x01}
+    - {cycle: 6740, value: 0x00}
+    - {cycle: 6958, value: 0x01}
+    - {cycle: 7176, value: 0x00}
+    - {cycle: 7394, value: 0x01}
+    - {cycle: 7830, value: 0x00}
+    - {cycle: 8266, value: 0x01}
+    - {cycle: 8484, value: 0x00}
+    - {cycle: 8702, value: 0x01}
+    - {cycle: 8920, value: 0x00}
+    - {cycle: 10228, value: 0x01}
+    - {cycle: 10446, value: 0x00}
+    - {cycle: 10882, value: 0x01}
+    - {cycle: 11100, value: 0x00}
+    - {cycle: 11972, value: 0x01}
+    - {cycle: 12626, value: 0x00}
+    - {cycle: 13062, value: 0x01}
+    - {cycle: 13280, value: 0x00}
+    - {cycle: 13498, value: 0x01}
+    - {cycle: 13716, value: 0x00}
+    - {cycle: 13934, value: 0x01}
+    - {cycle: 14370, value: 0x00}
+    - {cycle: 15242, value: 0x01}
+    - {cycle: 15800, value: 0x05}
+    - {cycle: 15820, value: 0x01}
+    - {cycle: 15840, value: 0x05}
+    - {cycle: 15860, value: 0x01}
+    - {cycle: 15880, value: 0x05}
+    - {cycle: 15900, value: 0x01}
+    - {cycle: 15920, value: 0x05}
+    - {cycle: 15940, value: 0x01}
+    - {cycle: 15960, value: 0x05}
+    - {cycle: 15980, value: 0x01}
+    - {cycle: 16000, value: 0x05}
+    - {cycle: 16020, value: 0x01}
+    - {cycle: 16040, value: 0x05}
+    - {cycle: 16060, value: 0x01}
+signals:
+  tx: {pin: 8, idle: 1}
+constraints:
+  - type: write_cadence
+    label: 8 CAPM stores across live handoff (ctx 1->0, +1 parity step)
+    address: 0x100
+    stride: 4
+    count: 8
+    cycles: 10
+    tolerance: 0
+    contexts: [1, 1, 1, 1, 0, 0, 0, 0]
+    offsets: [0, 10, 20, 30, 41, 51, 61, 71]

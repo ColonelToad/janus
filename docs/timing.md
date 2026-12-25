@@ -18,8 +18,8 @@ proof-carrying artifacts. It is **not** a formal proof: it is evidence about one
 trace and the contract checked on it. The checker verifies self-consistency of the
 produced contract and witness; it trusts the producer to have run the scenario.
 
-Four examples ship with certificates: three protocol pin-timing claims and one role-level
-finite-scenario claim.
+Five examples ship with certificates: three protocol pin-timing claims and two role-level
+finite-scenario claims.
 
 | Program | Spec | Claim | Checks | Cycles | Result |
 |---|---|---|---|---:|---|
@@ -27,12 +27,25 @@ finite-scenario claim.
 | `programs/spi_tx.s` | `programs/spi_tx.timing.yaml` | 26 cycles/bit (961,538 Hz), high 12 / low 14 | period, high/low pulse width, CS setup | 1,057 | PASS, slack 0 |
 | `programs/i2c_write.s` | `programs/i2c_write.timing.yaml` | 62 cycles/bit (403,226 Hz), high 30, 70-cycle byte gap | SCL period + boundary, high width + START setup | 2,431 | PASS, slack 0 |
 | `programs/workbench.s` | `programs/workbench.timing.yaml` | `CAP 8` stores 8 words to `dmem[0x100+4*i]` every 10 cycles in context 1 | `write_cadence` in a fixed 13,600-cycle scenario | 13,600 | PASS, slack 0 |
+| `programs/role_handoff.s` | `programs/role_handoff.timing.yaml` | `CAPM 8` stores 8 words across a live role handoff: contexts `[1,1,1,1,0,0,0,0]`, offsets `[0,10,20,30,41,51,61,71]` | `write_cadence` with per-store contexts and offsets in a fixed 16,100-cycle scenario | 16,100 | PASS, slack 0 |
 
 The workbench case is role-level, not a pin waveform claim. Its scenario resolves
 `entry0: ctx0`, `entry1: ctx1`, 63 explicit input transitions (a host UART `CAP 8\r` at
 218 cycles/bit from cycle 200, then `ui_in[2]` toggling every 20 cycles from cycle 13000)
 and runs to cycle 13,600 without halting. `test_workbench_capture` separately observes
 the RTL data-memory write port and asserts the same eight stores at a 10-cycle cadence.
+
+The role-handoff case extends `write_cadence` with optional per-store `contexts` and
+explicit `offsets`. Its scenario resolves `entry0: ctx0`, `entry1: ctx1`, 55 explicit
+input transitions (`CAPM 8\r` on `ui_in[0]` at 218 cycles/bit from cycle 200, then
+`ui_in[2]` toggling every 20 cycles from cycle 15800) and runs to cycle 16,100 without
+halting. The ISS witness records data-memory stores at cycles `15,929..16,000`: context 1
+stores samples 0..3 at offsets `0,10,20,30`, then context 0 stores samples 4..7 at
+offsets `41,51,61,71` with values `[5,5,1,1,5,5,1,1]`. The 41-cycle offset is the
+deterministic +1 cycle parity step forced by the alternating issue slots when the shell
+takes over from the old data context; each half still advances every 10 cycles.
+`test_role_handoff_live_swap_and_back` monitors the RTL write port and the issuing context
+for both `CAPM 8` transitions and a normal `CAP 4`.
 
 ## Quick start
 
@@ -100,7 +113,8 @@ done
   captures the top-level pins of the RTL and asserts that every signal's edge list matches
   the ISS certificate after normalizing the first edge. The workbench cadence claim is
   linked to RTL by the data-memory write monitor in `test/test_workbench.py`, not by an
-  ISS-generic RTL witness.
+  ISS-generic RTL witness. The role-handoff cadence and issuer contexts are linked to RTL
+  by the write-port monitor in `test/test_role_handoff.py`.
 
 ## Spec schema
 
@@ -128,6 +142,20 @@ constraints:
     cycles: 10
     tolerance: 0
     context: 1
+```
+
+The role-handoff spec uses the per-store fields:
+
+```yaml
+constraints:
+  - type: write_cadence
+    address: 0x100
+    stride: 4
+    count: 8
+    cycles: 10
+    tolerance: 0
+    contexts: [1, 1, 1, 1, 0, 0, 0, 0]
+    offsets: [0, 10, 20, 30, 41, 51, 61, 71]
 ```
 
 `scenario` fields:
@@ -161,7 +189,7 @@ cycles). Slack is `tolerance - |error|`; worst slack is the minimum over all sam
 | `pulse_width` | `signal`, `cycles`, `level: 0\|1\|low\|high` | `tolerance`, `skip_first`, `first_cycles`, `gate` | Width of each pulse at `level` matches `cycles`; the first pulse can use `first_cycles` |
 | `offset` | `from: {signal, edge}`, `to: {signal, edge}`, `cycles` | `tolerance` | For each `from` edge, the next `to` edge is `cycles` later |
 | `frame` | `signal`, `bits`, `period`, `frames` | `tolerance`, `frame_cycles`, `start_edge` | `frames` frames start on a `frame_cycles` grid and have low start/high stop bits at the mid-bit samples |
-| `write_cadence` | `address`, `stride`, `count`, `cycles`, `context` | `tolerance` | In one context, ordered data-memory stores to `address + stride*i` (`i=0..count-1`) occur once each, strictly increasing in cycle, with absolute cycle offsets from the first store within `tolerance` of `i*cycles` |
+| `write_cadence` | `address`, `stride`, `count`, `cycles`, and `context` or `contexts` | `tolerance`, `offsets` | Ordered data-memory stores to `address + stride*i` (`i=0..count-1`) occur once each, strictly increasing in cycle, with absolute cycle offsets from the first store within `tolerance` of the nominal offset (`i*cycles`, or explicit `offsets[i]`) and in the expected issuing context (`context` for all stores, or `contexts[i]`) |
 
 `period.boundary` stretches every Nth period: `{every: 9, cycles: 70, tolerance: 0}`.
 `skip_first`/`skip_last` drop leading/trailing intervals (used by I2C for the START setup
@@ -170,19 +198,22 @@ pulse-width check to windows where the gate signal is at `level`; SPI uses this 
 SCLK only while CS is low.
 
 `write_cadence` needs `address >= 0`, `stride > 0`, `count >= 2`, `cycles > 0`,
-`tolerance >= 0` and `context >= 0`. Each expected address must have exactly one matching
-data-memory store in the declared context; missing, duplicate, wrong-context or
-out-of-order stores fail the check structurally (`slack` is `null`). Error for sample `i`
-is `(store_cycle[i] - store_cycle[0]) - i*cycles`, so slack is `tolerance - |error|`.
-Stores to other addresses and memory-mapped I/O writes are ignored.
+`tolerance >= 0`, and exactly one of `context` or `contexts` (`context >= 0`, or a list of
+`count` non-negative integers). Specifying both is an error. Optional `offsets` must be a
+list of `count` integers, start at 0 and be strictly increasing; when omitted the nominal
+offsets are `i*cycles`. Each expected address must have exactly one matching data-memory
+store in the declared context; missing, duplicate, wrong-context or out-of-order stores
+fail the check structurally (`slack` is `null`). Error for sample `i` is
+`(store_cycle[i] - store_cycle[0]) - nominal_offset[i]`, so slack is
+`tolerance - |error|`. Stores to other addresses and memory-mapped I/O writes are ignored.
 
 ## Certificate format
 
-JSON certificates use format `janus-certificate/v3`:
+JSON certificates use format `janus-certificate/v4`:
 
 ```json
 {
-  "format": "janus-certificate/v3",
+  "format": "janus-certificate/v4",
   "name": "uart_tx",
   "program": "programs/uart_tx.s",
   "isa_version": "0.1.0",
@@ -248,7 +279,8 @@ of JSON because the witness keeps the full instruction and write trace.
    addresses within instruction memory, the horizon, strictly increasing input cycles
    within the horizon and input values using only `INPUT_MASK` bits, and checks the
    canonical scenario digest. Any certificate with a `write_cadence` constraint must embed
-   a scenario.
+   a scenario; per-store contexts and explicit offsets are part of the canonical contract
+   and therefore bound by `contract_sha256`.
 6. Validates every `mem_writes` record: strictly increasing cycles within the trace,
    valid context and PC, size 1/2/4, aligned data-memory range, value fitting the size, and
    a match to an `SB`/`SH`/`SW` instruction at that cycle/context/PC with the same size.
@@ -268,7 +300,7 @@ The output is deterministic: the same program and spec produce identical JSON.
 | Stored results and verdicts are consistent with the embedded contract and witness | That the checker or ISS itself is free of bugs |
 | Scenario inputs are well-formed, bound by digest, and the write records agree structurally with the recorded store instructions | That the embedded scenario actually produced the witness trace (the checker does not replay inputs) or that every store instruction is represented; `scenario_sha256` is a digest, not a signature |
 | With `--source`, the certificate is bound to the exact assembled image bytes | That the program was actually loaded and ran on silicon |
-| Separately, `test_timing_certificates_match_rtl` shows ISS pin-edge lists match RTL top-level pins, and `test_workbench_capture` shows the RTL capture stores follow the 10-cycle cadence | A formal equivalence proof for arbitrary firmware or a generic RTL witness/checker link |
+| Separately, `test_timing_certificates_match_rtl` shows ISS pin-edge lists match RTL top-level pins, `test_workbench_capture` shows the RTL capture stores follow the 10-cycle cadence, and `test_role_handoff_live_swap_and_back` shows the RTL handoff store contexts and offsets | A formal equivalence proof for arbitrary firmware or a generic RTL witness/checker link |
 
 The RTL cross-checks are deliberately separated: the certificate's checker does not need a
 simulator, and the cocotb tests are the bridge from the ISS witness claims to RTL behavior.
@@ -282,12 +314,16 @@ claimed here.
 - synthetic perfect grids, one-cycle errors, tolerance boundaries, period boundaries,
   `skip_first`/`skip_last`, pulse widths, gated checks and offsets;
 - `write_cadence` pass/fail, tolerance boundaries, missing/duplicate/wrong-context/
-  out-of-order stores, and spec validation;
+  out-of-order stores, per-store `contexts`, explicit `offsets`, and spec validation;
 - scenario parsing/validation and the real workbench finite-scenario certificate
   (8 samples at cycles 13,351..13,421, values `[1,1,5,5,1,1,5,5]`);
+- the real role-handoff finite-scenario certificate (8 stores at cycles
+  15,929..16,000, per-store contexts `[1,1,1,1,0,0,0,0]`, offsets
+  `[0,10,20,30,41,51,61,71]`, values `[5,5,1,1,5,5,1,1]`) and tampering of its context
+  sequence, offsets, witnesses and stored checks;
 - spec validation errors;
-- the three protocol certificates and the workbench certificate, determinism, and
-  Markdown/JSON output;
+- the three protocol certificates, the workbench certificate and the role-handoff
+  certificate, determinism, and Markdown/JSON output;
 - self-contained verification without a source, and source-bound verification;
 - tamper rejection: changed witness edge, non-alternating edges, edited verdict/check/slack,
   edited contract without matching digest, wrong source image, wrong certificate format;
@@ -301,5 +337,6 @@ claimed here.
 - CLI `--check`, `--verify`, `--quiet` and `--output` paths.
 
 The RTL-side evidence is `test_timing_certificates_match_rtl` in `test/test_protocols.py`
-for pin edges, and the data-memory write monitor in `test/test_workbench.py` for the
-workbench store cadence.
+for pin edges, the data-memory write monitor in `test/test_workbench.py` for the
+workbench store cadence, and the write-port/issuer-context monitor in
+`test/test_role_handoff.py` for the live handoff.

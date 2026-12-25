@@ -23,11 +23,18 @@ Spec schema::
          to: {signal: sclk, edge: rising}, cycles: 26, tolerance: 0}
       - {type: write_cadence, address: 0x100, stride: 4, count: 8,
          cycles: 10, tolerance: 0, context: 1}
+      - {type: write_cadence, address: 0x100, stride: 4, count: 8,
+         cycles: 10, tolerance: 0,
+         contexts: [1, 1, 1, 1, 0, 0, 0, 0],
+         offsets: [0, 10, 20, 30, 41, 51, 61, 71]}
 
 An optional ``scenario`` block fixes the entry points, cycle horizon and
 explicit input-pin changes for a finite-scenario certificate.  A
 ``write_cadence`` constraint checks ordered data-memory stores at
-``address + stride*i`` in one context.
+``address + stride*i``.  ``context`` asserts one context for every store;
+``contexts`` instead gives a per-store context sequence.  ``offsets`` gives
+explicit nominal store offsets from the first store (first 0, strictly
+increasing); when omitted the offsets are ``i * cycles``.
 
 All cycle counts are integer clock cycles.  ``tolerance`` is the allowed
 absolute deviation from the nominal value; slack is ``tolerance - |error|``.
@@ -49,7 +56,7 @@ from .isa import default_isa
 from .iss import INPUT_MASK, Machine, PinChange
 
 CONSTRAINT_TYPES = {"grid", "period", "pulse_width", "offset", "frame", "write_cadence"}
-CERTIFICATE_FORMAT = "janus-certificate/v3"
+CERTIFICATE_FORMAT = "janus-certificate/v4"
 
 
 class TimingError(Exception):
@@ -381,13 +388,12 @@ def parse_scenario(raw: Any, name: str) -> ScenarioSpec:
     )
 
 
-def _validate_write_cadence(constraint: dict[str, Any], where: str) -> None:
+def _parse_write_cadence(constraint: dict[str, Any], where: str) -> dict[str, Any]:
     address = _as_int(constraint.get("address"), f"{where} address")
     stride = _as_int(constraint.get("stride"), f"{where} stride")
     count = _as_int(constraint.get("count"), f"{where} count")
     cycles = _as_int(constraint.get("cycles"), f"{where} cycles")
     tolerance = _as_int(constraint.get("tolerance", 0), f"{where} tolerance")
-    context = _as_int(constraint.get("context"), f"{where} context")
     if address < 0:
         raise TimingError(f"{where} address must be non-negative")
     if stride <= 0:
@@ -398,8 +404,65 @@ def _validate_write_cadence(constraint: dict[str, Any], where: str) -> None:
         raise TimingError(f"{where} cycles must be positive")
     if tolerance < 0:
         raise TimingError(f"{where} tolerance must be non-negative")
-    if context < 0:
-        raise TimingError(f"{where} context must be non-negative")
+
+    has_context = "context" in constraint
+    has_contexts = "contexts" in constraint
+    if has_context and has_contexts:
+        raise TimingError(f"{where} cannot specify both context and contexts")
+    if has_contexts:
+        raw_contexts = constraint["contexts"]
+        if not isinstance(raw_contexts, list):
+            raise TimingError(f"{where} contexts must be a list")
+        if len(raw_contexts) != count:
+            raise TimingError(f"{where} contexts must contain exactly {count} entries")
+        contexts: list[int] = []
+        for index, item in enumerate(raw_contexts):
+            value = _as_int(item, f"{where} contexts[{index}]")
+            if value < 0:
+                raise TimingError(f"{where} contexts[{index}] must be non-negative")
+            contexts.append(value)
+        scalar_context: int | None = None
+    else:
+        scalar_context = _as_int(constraint.get("context"), f"{where} context")
+        if scalar_context < 0:
+            raise TimingError(f"{where} context must be non-negative")
+        contexts = [scalar_context] * count
+
+    explicit_offsets = "offsets" in constraint
+    if explicit_offsets:
+        raw_offsets = constraint["offsets"]
+        if not isinstance(raw_offsets, list):
+            raise TimingError(f"{where} offsets must be a list")
+        if len(raw_offsets) != count:
+            raise TimingError(f"{where} offsets must contain exactly {count} entries")
+        offsets: list[int] = []
+        previous: int | None = None
+        for index, item in enumerate(raw_offsets):
+            value = _as_int(item, f"{where} offsets[{index}]")
+            if index == 0 and value != 0:
+                raise TimingError(f"{where} offsets[0] must be 0")
+            if previous is not None and value <= previous:
+                raise TimingError(f"{where} offsets must be strictly increasing")
+            offsets.append(value)
+            previous = value
+    else:
+        offsets = [index * cycles for index in range(count)]
+
+    return {
+        "address": address,
+        "stride": stride,
+        "count": count,
+        "cycles": cycles,
+        "tolerance": tolerance,
+        "contexts": contexts,
+        "offsets": offsets,
+        "scalar_context": scalar_context,
+        "explicit_offsets": explicit_offsets,
+    }
+
+
+def _validate_write_cadence(constraint: dict[str, Any], where: str) -> None:
+    _parse_write_cadence(constraint, where)
 
 
 def parse_spec(data: dict[str, Any], *, source: Path | None = None) -> TimingSpec:
@@ -488,7 +551,7 @@ def spec_to_dict(spec: TimingSpec) -> dict[str, Any]:
     return {
         "name": spec.name,
         "signals": signals,
-        "constraints": [dict(constraint) for constraint in spec.constraints],
+        "constraints": copy.deepcopy(spec.constraints),
     }
 
 
@@ -950,17 +1013,14 @@ def _eval_frame(constraint: dict[str, Any], edges_by_signal: dict[str, list[Edge
 def _eval_write_cadence(
     constraint: dict[str, Any], mem_writes: list[MemWriteEvent] | None
 ) -> Check:
-    address = _as_int(constraint.get("address"), "write_cadence.address")
-    stride = _as_int(constraint.get("stride"), "write_cadence.stride")
-    count = _as_int(constraint.get("count"), "write_cadence.count")
-    cycles = _as_int(constraint.get("cycles"), "write_cadence.cycles")
-    tolerance = _as_int(constraint.get("tolerance", 0), "write_cadence.tolerance")
-    context = _as_int(constraint.get("context"), "write_cadence.context")
-    if address < 0 or stride <= 0 or count < 2 or cycles <= 0 or tolerance < 0 or context < 0:
-        raise TimingError(
-            "write_cadence requires address >= 0, stride > 0, count >= 2, "
-            "cycles > 0, tolerance >= 0 and context >= 0"
-        )
+    fields = _parse_write_cadence(constraint, "write_cadence")
+    address = fields["address"]
+    stride = fields["stride"]
+    count = fields["count"]
+    cycles = fields["cycles"]
+    tolerance = fields["tolerance"]
+    contexts = fields["contexts"]
+    offsets = fields["offsets"]
     expected_addresses = [address + index * stride for index in range(count)]
     expected_set = set(expected_addresses)
     relevant = [
@@ -975,8 +1035,13 @@ def _eval_write_cadence(
         "count": count,
         "cycles": cycles,
         "tolerance": tolerance,
-        "context": context,
     }
+    if fields["scalar_context"] is not None:
+        extra["context"] = fields["scalar_context"]
+    else:
+        extra["contexts"] = list(contexts)
+    if fields["explicit_offsets"]:
+        extra["offsets"] = list(offsets)
     violations: list[str] = []
     by_address: dict[int, list[MemWriteEvent]] = {
         expected: [] for expected in expected_addresses
@@ -984,20 +1049,20 @@ def _eval_write_cadence(
     for write in relevant:
         by_address[write.address].append(write)
     sequence: list[MemWriteEvent] = []
-    for expected in expected_addresses:
+    for index, expected in enumerate(expected_addresses):
         matches = by_address[expected]
         if not matches:
             violations.append(f"missing store at {expected:#x}")
         elif len(matches) > 1:
             violations.append(f"duplicate stores at {expected:#x}")
         else:
-            sequence.append(matches[0])
-    for write in relevant:
-        if write.context != context:
-            violations.append(
-                f"store at {write.address:#x} cycle {write.cycle} in context "
-                f"{write.context}, expected context {context}"
-            )
+            write = matches[0]
+            sequence.append(write)
+            if write.context != contexts[index]:
+                violations.append(
+                    f"store at {write.address:#x} cycle {write.cycle} in context "
+                    f"{write.context}, expected context {contexts[index]}"
+                )
     sequence_complete = len(sequence) == count
     if sequence_complete:
         for index in range(count - 1):
@@ -1021,7 +1086,7 @@ def _eval_write_cadence(
         )
     anchor = sequence[0].cycle
     errors = [
-        (write.cycle - anchor) - index * cycles
+        (write.cycle - anchor) - offsets[index]
         for index, write in enumerate(sequence)
     ]
     tolerances = [tolerance] * count
