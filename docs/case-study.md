@@ -216,10 +216,11 @@ PYTHONPATH=sw python -m janus timing programs/uart_tx.s --check
 - **Sanctioned-flow sign-off only.** GDS, precheck and the gate-level smoke pass; the STA
   metrics still report nonzero max-slew/cap/fanout counts, so no independent custom
   sign-off is claimed.
-- **Where the evidence lives.** [GDS evidence and checksums](evidence/gds-8f7c894.md),
+- **Where the evidence lives.** The [project site](https://coloneltoad.github.io/janus/),
+  [GDS viewer](https://coloneltoad.github.io/janus/viewer/),
+  [GDS evidence and checksums](evidence/gds-8f7c894.md),
   [role-fluid modes](role-fluid.md), [timing certificates](timing.md),
-  [bootloader protocol](boot.md), [architecture](architecture.md), and the
-  [GDS viewer](https://coloneltoad.github.io/janus/).
+  [bootloader protocol](boot.md), and [architecture](architecture.md).
 
 ## AI-tool disclosure
 

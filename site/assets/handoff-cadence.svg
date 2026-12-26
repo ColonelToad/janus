@@ -1,0 +1,82 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 278" role="img" aria-labelledby="title desc">
+  <title id="title">Live role-handoff write cadence for CAPM 8</title>
+  <desc id="desc">Eight data-memory stores along a cycle axis. Context 1 stores samples 0 through 3 at offsets 0, 10, 20 and 30. After the role swap, context 0 stores samples 4 through 7 at offsets 41, 51, 61 and 71. The gap between 30 and 41 is a 10-cycle stride plus a deterministic 1-cycle parity step.</desc>
+  <style>
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; }
+    .ctx1 { fill: #2d6e73; }
+    .ctx0 { fill: #b85635; }
+    .ink { fill: #141413; }
+    .muted { fill: #5e5d59; }
+    .rule { stroke: #d7d2c5; stroke-width: 1.5; }
+  </style>
+
+  <!-- group brackets -->
+  <path d="M70 63 V48 H433 V63" fill="none" stroke="#2d6e73" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".7"/>
+  <text x="251" y="34" text-anchor="middle" class="mono ctx1" font-size="13" letter-spacing=".04em">CONTEXT 1 · SAMPLES 0–3</text>
+
+  <path d="M567 63 V48 H930 V63" fill="none" stroke="#b85635" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".7"/>
+  <text x="748" y="34" text-anchor="middle" class="mono ctx0" font-size="13" letter-spacing=".04em">CONTEXT 0 · SAMPLES 4–7</text>
+
+  <!-- swap marker -->
+  <line x1="500" y1="76" x2="500" y2="205" class="rule" stroke-dasharray="3 5"/>
+  <text x="500" y="98" text-anchor="middle" class="mono muted" font-size="11" letter-spacing=".08em">LIVE SWAP</text>
+
+  <!-- baseline -->
+  <line x1="54" y1="199" x2="952" y2="199" class="rule"/>
+
+  <!-- store stems and points -->
+  <!-- ctx 1: offsets 0,10,20,30 at x = 70,191,312,433; values 5,5,1,1 -->
+  <g stroke="#2d6e73" stroke-width="2" opacity=".85">
+    <line x1="70" y1="199" x2="70" y2="122"/>
+    <line x1="191" y1="199" x2="191" y2="122"/>
+    <line x1="312" y1="199" x2="312" y2="122"/>
+    <line x1="433" y1="199" x2="433" y2="122"/>
+  </g>
+  <g class="ctx1">
+    <circle cx="70" cy="122" r="6"/>
+    <circle cx="191" cy="122" r="6"/>
+    <circle cx="312" cy="122" r="6"/>
+    <circle cx="433" cy="122" r="6"/>
+  </g>
+  <g class="mono ink" font-size="13" text-anchor="middle">
+    <text x="70" y="108">0x5</text>
+    <text x="191" y="108">0x5</text>
+    <text x="312" y="108">0x1</text>
+    <text x="433" y="108">0x1</text>
+  </g>
+
+  <!-- ctx 0: offsets 41,51,61,71 at x = 567,688,809,930 -->
+  <g stroke="#b85635" stroke-width="2" opacity=".85">
+    <line x1="567" y1="199" x2="567" y2="122"/>
+    <line x1="688" y1="199" x2="688" y2="122"/>
+    <line x1="809" y1="199" x2="809" y2="122"/>
+    <line x1="930" y1="199" x2="930" y2="122"/>
+  </g>
+  <g class="ctx0">
+    <circle cx="567" cy="122" r="6"/>
+    <circle cx="688" cy="122" r="6"/>
+    <circle cx="809" cy="122" r="6"/>
+    <circle cx="930" cy="122" r="6"/>
+  </g>
+  <g class="mono ink" font-size="13" text-anchor="middle">
+    <text x="567" y="108">0x5</text>
+    <text x="688" y="108">0x5</text>
+    <text x="809" y="108">0x1</text>
+    <text x="930" y="108">0x1</text>
+  </g>
+  <g class="mono ink" font-size="12" text-anchor="middle" opacity=".65">
+    <text x="70" y="215">0</text>
+    <text x="191" y="215">10</text>
+    <text x="312" y="215">20</text>
+    <text x="433" y="215">30</text>
+    <text x="567" y="215">41</text>
+    <text x="688" y="215">51</text>
+    <text x="809" y="215">61</text>
+    <text x="930" y="215">71</text>
+  </g>
+
+  <!-- gap callout -->
+  <path d="M433 218 V230 H567 V218" fill="none" stroke="#c96442" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="500" y="255" text-anchor="middle" class="mono muted" font-size="12">10-cycle stride + deterministic 1-cycle parity step</text>
+  <text x="54" y="255" class="mono muted" font-size="11" letter-spacing=".05em">CYCLE OFFSET</text>
+</svg>

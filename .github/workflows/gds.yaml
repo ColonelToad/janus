@@ -38,11 +38,6 @@ jobs:
       - name: GL test
         uses: TinyTapeout/tt-gds-action/gl_test@ttihp27a
 
-  viewer:
-    needs: gds
-    runs-on: ubuntu-24.04
-    permissions:
-      pages: write # to deploy to Pages
-      id-token: write # to verify the deployment originates from an appropriate source
-    steps:
-      - uses: TinyTapeout/tt-gds-action/viewer@ttihp27a
+  # The custom site in site/ owns GitHub Pages via pages.yml. This workflow
+  # deliberately does not deploy the Tiny Tapeout viewer redirect over it.
+  # The accepted historical run (50667495627) still has its viewer artifact.

@@ -18,6 +18,9 @@ jobs:
       - name: Check generated ISA files are current
         run: python tools/gen_isa.py --check
 
+      - name: Check static site links and assets
+        run: python3 tools/check_site.py
+
       - name: Run assembler, ISS and timing-certificate tests
         run: python -m pytest sw/tests -q
 

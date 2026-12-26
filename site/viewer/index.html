@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>JANUS 3D die viewer</title>
+  <meta name="description" content="Open the JANUS 3D die viewer with the hardened OAS layout.">
+  <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+  <style>
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: 24px;
+      background: #faf9f5;
+      color: #141413;
+      font-family: "Helvetica Neue", Arial, sans-serif;
+      line-height: 1.6;
+    }
+    main {
+      max-width: 38rem;
+      padding: 28px;
+      border: 1px solid #dfdbd0;
+      border-radius: 12px;
+      background: #fffefa;
+    }
+    h1 {
+      margin: 0 0 8px;
+      font-family: Georgia, serif;
+      font-size: clamp(28px, 5vw, 40px);
+      font-weight: 400;
+      letter-spacing: -0.02em;
+    }
+    p { color: #5e5d59; }
+    a { color: #9f4b2f; text-underline-offset: 3px; }
+    .actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 20px; }
+    .btn {
+      display: inline-flex;
+      padding: 10px 16px;
+      border: 1px solid #141413;
+      border-radius: 5px;
+      background: #141413;
+      color: #faf9f5;
+      text-decoration: none;
+      font-family: ui-monospace, Menlo, Consolas, monospace;
+      font-size: 12px;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+    }
+    .btn.secondary { background: transparent; color: #141413; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Opening the JANUS 3D viewer…</h1>
+    <p>
+      The hardened OAS layout is loaded by the Tiny Tapeout GDS viewer. If the redirect
+      does not happen automatically, use the link below.
+    </p>
+    <div class="actions">
+      <a class="btn" id="viewer-link" href="https://gds-viewer.tinytapeout.com/?pdk=ihp-sg13cmos5l&amp;model=https%3A%2F%2Fcoloneltoad.github.io%2Fjanus%2Ftinytapeout.oas">Open 3D viewer</a>
+      <a class="btn secondary" href="../">Back to JANUS</a>
+    </div>
+  </main>
+  <script>
+    var model = new URL("../tinytapeout.oas", window.location.href).href;
+    var viewer = "https://gds-viewer.tinytapeout.com/?pdk=ihp-sg13cmos5l&model=" + encodeURIComponent(model);
+    document.getElementById("viewer-link").href = viewer;
+    window.location.replace(viewer);
+  </script>
+</body>
+</html>

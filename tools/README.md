@@ -9,4 +9,12 @@ python tools/gen_isa.py          # regenerate
 python tools/gen_isa.py --check  # verify committed files are current (CI)
 ```
 
+- `check_site.py` — offline check of the static GitHub Pages site in `site/` (local
+  links, fragments, assets, image alt text, placeholders, SVG XML)
+
+```sh
+python3 tools/check_site.py      # run locally and in CI
+python3 -m http.server -d site 8000  # preview at http://localhost:8000/
+```
+
 Planned additions: trace and coverage helpers.

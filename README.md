@@ -2,6 +2,8 @@
 
 A reprogrammable 32-bit protocol engine for the
 [Jane Street protocol emulator ASIC competition](https://blog.janestreet.com/protocol-emulator-asic-competition/).
+**[Project site](https://coloneltoad.github.io/janus/)** ·
+[3D die viewer](https://coloneltoad.github.io/janus/viewer/).
 
 JANUS is a small custom processor designed for cycle-accurate pin timing. Instead of fixed
 UART/SPI/I2C blocks, firmware drives the chip's 24 digital pins directly, so new protocols can
