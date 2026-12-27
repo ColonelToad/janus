@@ -129,6 +129,65 @@ def test_pin_set_clear_xor(isa):
     assert machine.pin_level(8) == 1
 
 
+def test_pin_dir_set_clear_is_atomic(isa):
+    machine = Machine.from_source(
+        """
+        LI32 r1, 0x8000
+        LI32 r2, 0x00FF0000
+        SW r2, 0x0C(r1)
+        LI32 r4, 0x00010000
+        SW r4, 0x2C(r1)
+        LI32 r5, 0x00040000
+        SW r5, 0x28(r1)
+        SW r5, 0x2C(r1)
+        HALT
+        """,
+        isa,
+    )
+    machine.run()
+    # Initial direction 0x00FF0000, clear pin 16, set/clear pin 18.
+    assert machine.pin_dir == 0x00FA0000
+
+
+def test_waitrel_wraps_without_waking_early(isa):
+    machine = Machine.from_source(
+        """
+        LI r1, 16
+        WAITREL r1
+        LI r2, 7
+        HALT
+        """,
+        isa,
+        start_cycle=0xFFFFFFF8,
+    )
+    machine.run(40)
+    assert machine.all_halted()
+    events = [event for event in machine.trace if event.mnemonic == "LI"]
+    assert len(events) == 2
+    # LI r1 at 0xFFFFFFF8, WAITREL at 0xFFFFFFFA, deadline at 0x10000000A.
+    assert events[1].cycle == 0x10000000A
+
+
+def test_waitpin_timeout_wraps_without_waking_early(isa):
+    machine = Machine.from_source(
+        """
+        LI r1, 1
+        LI r2, 16
+        WAITPIN r1, r2
+        HALT
+        """,
+        isa,
+        start_cycle=0xFFFFFFF4,
+    )
+    machine.run(40)
+    assert machine.all_halted()
+    wait = [event for event in machine.trace if event.mnemonic == "WAITPIN"][0]
+    halt = [event for event in machine.trace if event.mnemonic == "HALT"][0]
+    # WAITPIN issues at 0xFFFFFFF8; its 16-cycle timeout crosses the wrap.
+    assert wait.cycle == 0xFFFFFFF8
+    assert halt.cycle == 0x100000008
+
+
 def test_cycle_register(isa):
     machine = Machine.from_source(
         """

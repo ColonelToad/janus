@@ -114,6 +114,7 @@ async def start_program(
     uio_in: int = 0,
     reset_cycles: int = 4,
     settle_cycles: int = 2,
+    initial_cycle: int = 0,
 ) -> None:
     """Reset, preload a program into SRAM and release the core.
 
@@ -140,6 +141,10 @@ async def start_program(
         set_entry(dut, 0, entry0)
     set_entry(dut, 1, entry1)
     release_boot(dut)
+    if initial_cycle:
+        # Load the cycle counter just before reset release so tests can exercise
+        # 32-bit wrap behaviour without simulating 4 billion clocks.
+        dut.user_project.cycle.value = initial_cycle & 0xFFFFFFFF
     dut.rst_n.value = 1
     await ClockCycles(dut.clk, settle_cycles)
 

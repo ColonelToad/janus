@@ -11,3 +11,5 @@
 .equ IO_PIN_EDGE,         0x1C
 .equ IO_CTX_ID,           0x20
 .equ IO_BOOT_REQ,         0x24
+.equ IO_PIN_DIR_SET,      0x28
+.equ IO_PIN_DIR_CLR,      0x2C

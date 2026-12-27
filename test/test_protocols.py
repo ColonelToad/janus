@@ -127,7 +127,7 @@ async def test_i2c_write(dut):
     program = _program("i2c_write.s")
     await H.start_program(dut, program, uio_in=0x03)
     agent = I2cAgent(dut, address=0x50).start()
-    await H.wait_halted(dut, 0, timeout_cycles=6000)
+    await H.wait_halted(dut, 0, timeout_cycles=7000)
     agent.stop()
 
     assert agent.starts == 1, f"START count {agent.starts}"
@@ -147,7 +147,7 @@ async def test_i2c_read(dut):
     program = _program("i2c_read.s")
     await H.start_program(dut, program, uio_in=0x03)
     agent = I2cAgent(dut, address=0x50, read_bytes=[0x3C, 0xC3]).start()
-    await H.wait_halted(dut, 0, timeout_cycles=6000)
+    await H.wait_halted(dut, 0, timeout_cycles=7000)
     agent.stop()
 
     assert agent.starts == 2, f"START count {agent.starts}"
@@ -170,7 +170,7 @@ async def test_i2c_write_nack(dut):
     program = _program("i2c_write.s")
     await H.start_program(dut, program, uio_in=0x03)
     agent = I2cAgent(dut, address=0x50, ack_address=False).start()
-    await H.wait_halted(dut, 0, timeout_cycles=6000)
+    await H.wait_halted(dut, 0, timeout_cycles=7000)
     agent.stop()
 
     assert agent.starts == 1 and agent.stops == 1
@@ -183,30 +183,101 @@ async def test_i2c_write_nack(dut):
 
 @cocotb.test()
 async def test_i2c_bit_timing(dut):
-    """SCL runs at exactly 62 cycles per bit: 32 low, 30 high."""
+    """SCL runs at 64 cycles per bit (34 low, 30 high), inside Fast-mode limits."""
     from agents.i2c import I2cAgent
 
     program = _program("i2c_write.s")
     await H.start_program(dut, program, uio_in=0x03)
     agent = I2cAgent(dut, address=0x50).start()
-    await H.wait_halted(dut, 0, timeout_cycles=6000)
+    await H.wait_halted(dut, 0, timeout_cycles=7000)
     agent.stop()
 
-    # Drop the initial SCL-low during START and the final SCL release of STOP.
+    # Drop the final SCL release of STOP; keep the initial START SCL fall out
+    # of the rising-edge list. One SCL release during START, then nine clocks
+    # for each of four bytes.
     rises = agent.scl_rises[:-1]
     falls = agent.scl_falls[1:]
-    # One SCL release during START, then nine clocks for each of four bytes.
     assert len(rises) == 37, f"{len(rises)} SCL rising edges"
     assert len(falls) == 37, f"{len(falls)} SCL falling edges"
     periods = [rises[i + 1] - rises[i] for i in range(len(rises) - 1)]
     highs = [falls[i] - rises[i] for i in range(len(rises))]
-    # Byte boundaries are at periods 9, 18 and 27; they extend SCL low due to
-    # call/return overhead. Every other period is an exact 62-cycle bit cell.
+    # The first period spans the START sequence; byte boundaries are at
+    # periods 9, 18 and 27 and extend SCL low due to call/return overhead.
+    assert periods[0] == 76, f"START-to-first-bit period {periods[0]}"
     intra = [p for i, p in enumerate(periods) if i not in (0, 9, 18, 27)]
-    assert all(p == 62 for p in intra), f"SCL bit periods {intra}"
-    assert all(periods[i] == 70 for i in (9, 18, 27)), f"byte gaps {periods}"
+    assert all(p == 64 for p in intra), f"SCL bit periods {intra}"
+    assert all(periods[i] == 72 for i in (9, 18, 27)), f"byte gaps {periods}"
     assert all(h == 30 for h in highs[1:]), f"SCL high widths {highs[1:]}"
     assert highs[0] == 36, f"START setup high width {highs[0]}"
+    # Fast-mode minima at 25 MHz: tLOW >= 1.3 us = 32.5 cycles, tHIGH >= 0.6 us
+    # = 15 cycles, period >= 2.5 us = 62.5 cycles.
+    lows = [rises[i + 1] - falls[i] for i in range(len(rises) - 1)]
+    assert min(lows) >= 33, f"SCL low widths {lows}"
+    assert min(highs) >= 15, f"SCL high widths {highs}"
+    assert min(periods) >= 63, f"SCL periods {periods}"
+
+    # START setup/hold (Fast-mode minima are 0.6 us = 15 cycles at 25 MHz).
+    start = agent.sda_falls[0]
+    start_setup = start - [r for r in agent.scl_rises if r < start][-1]
+    start_hold = [f for f in agent.scl_falls if f > start][0] - start
+    assert start_setup >= 15, f"START setup {start_setup}"
+    assert start_hold >= 15, f"START hold {start_hold}"
+
+    # STOP and bus-free time: tBUF >= 1.3 us = 33 cycles at 25 MHz.
+    stop = agent.sda_rises[-1]
+    assert stop - [r for r in agent.scl_rises if r < stop][-1] >= 15
+    assert agent.ticks - stop >= 33, f"bus-free time {agent.ticks - stop}"
+
+
+@cocotb.test()
+async def test_i2c_read_repeated_start_timing(dut):
+    """I2C read stays within Fast-mode limits, including repeated START."""
+    from agents.i2c import I2cAgent
+
+    program = _program("i2c_read.s")
+    await H.start_program(dut, program, uio_in=0x03)
+    agent = I2cAgent(dut, address=0x50, read_bytes=[0x3C, 0xC3]).start()
+    await H.wait_halted(dut, 0, timeout_cycles=8000)
+    agent.stop()
+
+    assert agent.starts == 2 and agent.stops == 1
+    rises = agent.scl_rises
+    falls = agent.scl_falls
+    high_windows = []
+    for rise in rises:
+        next_falls = [fall for fall in falls if fall > rise]
+        if next_falls:
+            high_windows.append((rise, next_falls[0]))
+    highs = [fall - rise for rise, fall in high_windows]
+    lows = []
+    for fall in falls:
+        next_rises = [rise for rise in rises if rise > fall]
+        if next_rises:
+            lows.append(next_rises[0] - fall)
+    periods = [rises[i + 1] - rises[i] for i in range(len(rises) - 1)]
+    assert all(h >= 30 for h in highs), f"SCL high widths {highs}"
+    assert all(low >= 33 for low in lows), f"SCL low widths {lows}"
+    assert all(period >= 63 for period in periods), f"SCL periods {periods}"
+
+    # SDA falling while SCL is high is a START (including repeated START).
+    starts = [
+        fall
+        for fall in agent.sda_falls
+        if any(rise < fall < scl_fall for rise, scl_fall in high_windows)
+    ]
+    assert len(starts) == 2, f"START conditions {starts}"
+    for start in starts:
+        rise, scl_fall = next(
+            (rise, scl_fall)
+            for rise, scl_fall in high_windows
+            if rise < start < scl_fall
+        )
+        assert start - rise >= 15, f"START setup {start - rise}"
+        assert scl_fall - start >= 15, f"START hold {scl_fall - start}"
+
+    stop = agent.sda_rises[-1]
+    assert stop - [rise for rise in rises if rise < stop][-1] >= 15
+    assert agent.ticks - stop >= 33, f"bus-free time {agent.ticks - stop}"
 
 
 @cocotb.test()
@@ -250,7 +321,7 @@ async def test_protocol_programs_lockstep(dut):
     for name, cycles in (
         ("uart_tx.s", 2400),
         ("spi_tx.s", 1600),
-        ("i2c_write.s", 3200),
+        ("i2c_write.s", 3300),
     ):
         source = (programs / name).read_text(encoding="utf-8")
         source += "\n        .org 1000\npark: HALT\n"

@@ -310,23 +310,26 @@ instructions:
     format: I
     operands: [{field: rs1, kind: reg}]
     semantics: >
-      stall this context until the global cycle counter is >= rs1. The other
-      context continues to issue on its own slots.
+      stall this context until the 32-bit cycle counter reaches rs1 using
+      wrap-safe modular comparison (deadlines at most 2^31-1 cycles away).
+      The other context continues to issue on its own slots.
   - name: WAITREL
     opcode: 0x41
     format: I
     operands: [{field: rs1, kind: reg}]
     semantics: >
-      stall this context until the global cycle counter is >= the cycle in
-      which this instruction issued plus rs1.
+      stall this context until the 32-bit cycle counter reaches the issue
+      cycle plus rs1 using wrap-safe modular comparison; delays are valid up
+      to 2^31-1 cycles.
   - name: WAITPIN
     opcode: 0x42
     format: R
     operands: [{field: rs1, kind: reg}, {field: rs2, kind: reg}]
     semantics: >
       stall this context until any pin selected by the mask in rs1 records an
-      edge, or until rs2 cycles have elapsed when rs2 is non-zero. Edge status
-      remains readable in PIN_EDGE and is cleared by writing one to it.
+      edge, or until rs2 cycles have elapsed from issue when rs2 is non-zero
+      (wrap-safe modular comparison, rs2 up to 2^31-1). Edge status remains
+      readable in PIN_EDGE and is cleared by writing one to it.
 
   # -- system ---------------------------------------------------------------
   - name: NOP
@@ -390,6 +393,8 @@ memory:
       - {name: PIN_EDGE,   offset: 0x1C, access: rw1c, desc: "sticky edge flags, one bit per input-capable pin; write 1 to clear"}
       - {name: CTX_ID,     offset: 0x20, access: ro,  desc: "issuing context number, 0 or 1"}
       - {name: BOOT_REQ,   offset: 0x24, access: wo,  desc: "write 0x4A4E5553 to re-enter the UART bootloader"}
+      - {name: PIN_DIR_SET, offset: 0x28, access: wo, desc: "write 1 to drive a bidirectional pin (sets PIN_DIR bits atomically)"}
+      - {name: PIN_DIR_CLR, offset: 0x2C, access: wo, desc: "write 1 to release a bidirectional pin (clears PIN_DIR bits atomically)"}
 
 # Pin numbering used by PIN_* registers and firmware conventions.
 pins:

@@ -88,9 +88,9 @@ The global cycle counter is readable at `CYCLE`. `WAITREL rs` stalls the issuing
 | `JMP` | `0x38` | `J` | `jmp target` | pc = pc + imm20 |
 | `CALL` | `0x39` | `J` | `call rd, target` | rd = pc + 1; pc = pc + imm20 |
 | `JR` | `0x3B` | `R` | `jr rs1` | pc = rs1 |
-| `WAITABS` | `0x40` | `I` | `waitabs rs1` | stall this context until the global cycle counter is >= rs1. The other context continues to issue on its own slots. |
-| `WAITREL` | `0x41` | `I` | `waitrel rs1` | stall this context until the global cycle counter is >= the cycle in which this instruction issued plus rs1. |
-| `WAITPIN` | `0x42` | `R` | `waitpin rs1, rs2` | stall this context until any pin selected by the mask in rs1 records an edge, or until rs2 cycles have elapsed when rs2 is non-zero. Edge status remains readable in PIN_EDGE and is cleared by writing one to it. |
+| `WAITABS` | `0x40` | `I` | `waitabs rs1` | stall this context until the 32-bit cycle counter reaches rs1 using wrap-safe modular comparison (deadlines at most 2^31-1 cycles away). The other context continues to issue on its own slots. |
+| `WAITREL` | `0x41` | `I` | `waitrel rs1` | stall this context until the 32-bit cycle counter reaches the issue cycle plus rs1 using wrap-safe modular comparison; delays are valid up to 2^31-1 cycles. |
+| `WAITPIN` | `0x42` | `R` | `waitpin rs1, rs2` | stall this context until any pin selected by the mask in rs1 records an edge, or until rs2 cycles have elapsed from issue when rs2 is non-zero (wrap-safe modular comparison, rs2 up to 2^31-1). Edge status remains readable in PIN_EDGE and is cleared by writing one to it. |
 | `NOP` | `0x50` | `SYS` | `nop` | do nothing for one slot |
 | `HALT` | `0x51` | `SYS` | `halt` | stop issuing this context; the other context keeps running |
 
@@ -130,6 +130,8 @@ The global cycle counter is readable at `CYCLE`. `WAITREL rs` stalls the issuing
 | `PIN_EDGE` | `0x0000801C` | rw1c | sticky edge flags, one bit per input-capable pin; write 1 to clear |
 | `CTX_ID` | `0x00008020` | ro | issuing context number, 0 or 1 |
 | `BOOT_REQ` | `0x00008024` | wo | write 0x4A4E5553 to re-enter the UART bootloader |
+| `PIN_DIR_SET` | `0x00008028` | wo | write 1 to drive a bidirectional pin (sets PIN_DIR bits atomically) |
+| `PIN_DIR_CLR` | `0x0000802C` | wo | write 1 to release a bidirectional pin (clears PIN_DIR bits atomically) |
 
 ## Pin map
 

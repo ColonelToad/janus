@@ -98,6 +98,25 @@ async def test_boot_ignores_garbage_before_magic(dut):
 
 
 @cocotb.test()
+async def test_boot_resyncs_overlapping_magic(dut):
+    """A partial magic overlapping a real magic still finds the image."""
+    program = H.assemble(PROGRAM_SRC, H.ISA)
+    image = program_to_image(program, H.ISA)
+    host = await _start(dut)
+
+    # "JAN" is a prefix of the magic. The next five bytes are the real JANUS,
+    # so the loader must not drop the overlapping window or its CRC state.
+    await host.send(b"JAN" + image.blob, wait_last=False)
+    await host.expect(ord("K"))
+
+    await ClockCycles(dut.clk, 500)
+    state = H.rtl_state(dut)
+    assert state["halted"][0] == 1
+    dmem = H.find_memory(dut, "dmem")
+    assert int(dmem[0x40].value) == 0x5A
+
+
+@cocotb.test()
 async def test_boot_rejects_bad_version(dut):
     """A correct magic with the wrong version returns error 2."""
     program = H.assemble(PROGRAM_SRC, H.ISA)
@@ -136,9 +155,15 @@ async def test_boot_initializes_data_memory(dut):
 
 @cocotb.test()
 async def test_boot_reentry(dut):
-    """Firmware can write BOOT_REQ and accept a second image without reset."""
+    """Firmware can hand back via BOOT_REQ and its pins are released."""
     first_src = """
         LI32 r1, 0x8000
+        LI32 r2, 0x00FF0000
+        SW   r2, 0x0C(r1)        ; drive all uio pins
+        LI32 r2, 0x005A0000
+        SW   r2, 0x08(r1)        ; drive 0x5A on uio
+        LI   r3, 40
+        WAITREL r3
         LI32 r2, 0x4A4E5553
         SW   r2, 0x24(r1)
         HALT
@@ -149,7 +174,14 @@ async def test_boot_reentry(dut):
     host = await _start(dut)
     await host.send(first.blob, wait_last=False)
     await host.expect(ord("K"))
-    await ClockCycles(dut.clk, 500)
+
+    # Observe the firmware driving its pins before it asks for the loader.
+    for _ in range(500):
+        if int(dut.uio_oe.value) == 0xFF and int(dut.uio_out.value) == 0x5A:
+            break
+        await ClockCycles(dut.clk, 1)
+    else:
+        raise AssertionError("first image did not drive the uio pins")
 
     # Wait for the loader to take the request and return to its idle state.
     for _ in range(200):
@@ -160,6 +192,11 @@ async def test_boot_reentry(dut):
         await ClockCycles(dut.clk, 1)
     else:
         raise AssertionError("loader did not take BOOT_REQ")
+
+    # The bootloader owns uo_out[0] for UART TX; all other pins must be released.
+    assert int(dut.uio_oe.value) == 0, "uio pins stayed driven during boot"
+    assert int(dut.uio_out.value) == 0
+    assert (int(dut.uo_out.value) & 0xFE) == 0, "uo_out not masked during boot"
 
     await host.send(second.blob, wait_last=False)
     await host.expect(ord("K"))

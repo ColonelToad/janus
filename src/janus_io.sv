@@ -23,9 +23,10 @@ module janus_io (
     // global state
     input  logic [31:0] cycle,
     input  logic        ctx_id,
-    // hand-back to the bootloader
+    // bootloader hand-back / hold
     output logic        boot_req,
-    input  logic        boot_clear
+    input  logic        boot_clear,
+    input  logic        boot_hold
 );
 
   // Constants are written as isa_pkg::NAME rather than imported: the Yosys in
@@ -72,6 +73,14 @@ module janus_io (
       pin_dir_q  <= 24'b0;
       pin_edge_q <= 24'b0;
       boot_req_q <= 1'b0;
+    end else if (boot_hold) begin
+      // While the bootloader owns the part, release bidirectional pins and
+      // drive outputs to a safe state. The top-level output mux also masks
+      // pins immediately on boot_hold assertion.
+      pin_out_q  <= 24'b0;
+      pin_dir_q  <= 24'b0;
+      pin_edge_q <= 24'b0;
+      boot_req_q <= 1'b0;
     end else begin
       pin_edge_q <= edge_next;
 
@@ -82,6 +91,8 @@ module janus_io (
           isa_pkg::IO_PIN_SET: pin_out_q <= pin_out_q | (io_wdata[23:0] & OUTPUT_MASK);
           isa_pkg::IO_PIN_CLR: pin_out_q <= pin_out_q & ~(io_wdata[23:0] & OUTPUT_MASK);
           isa_pkg::IO_PIN_XOR: pin_out_q <= pin_out_q ^ (io_wdata[23:0] & OUTPUT_MASK);
+          isa_pkg::IO_PIN_DIR_SET: pin_dir_q <= (pin_dir_q | io_wdata[23:0]) & BIDIR_MASK;
+          isa_pkg::IO_PIN_DIR_CLR: pin_dir_q <= pin_dir_q & ~(io_wdata[23:0] & BIDIR_MASK);
           isa_pkg::IO_BOOT_REQ: begin
             if (io_wdata == BOOT_MAGIC) boot_req_q <= 1'b1;
           end

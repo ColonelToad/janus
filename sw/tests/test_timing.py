@@ -228,6 +228,43 @@ def test_real_program_certificates_pass(name):
     assert "## Verification" in markdown
 
 
+def test_i2c_timing_meets_fast_mode_minima():
+    """I2C edges meet 25 MHz Fast-mode timing minima (not just nominal values)."""
+    source = REPO / "programs" / "i2c_write.s"
+    spec = REPO / "programs" / "i2c_write.timing.yaml"
+    certificate = certify_file(source, spec)
+    scl = certificate.signals["scl"]
+    sda = certificate.signals["sda"]
+
+    rises = [edge.cycle for edge in scl if edge.level == 1]
+    falls = [edge.cycle for edge in scl if edge.level == 0]
+    # 25 MHz Fast-mode limits: tLOW >= 1.3 us (32.5 cycles), tHIGH >= 0.6 us
+    # (15 cycles), period >= 2.5 us (62.5 cycles), tBUF >= 1.3 us (32.5 cycles).
+    for index in range(len(rises) - 1):
+        if rises[index] >= falls[0] and falls[index] < rises[index + 1]:
+            assert rises[index + 1] - falls[index] >= 33
+    for index in range(len(falls)):
+        matching = [r for r in rises if r > falls[index]]
+        if matching:
+            assert matching[0] - falls[index] >= 33
+    for index in range(len(falls)):
+        preceding = [r for r in rises if r < falls[index]]
+        if preceding:
+            assert falls[index] - preceding[-1] >= 15
+    assert min(rises[i + 1] - rises[i] for i in range(len(rises) - 1)) >= 63
+    # START setup/hold and STOP setup are at least 0.6 us = 15 cycles.
+    start_fall = next(edge.cycle for edge in sda if edge.level == 0)
+    start_rise_scl = [r for r in rises if r < start_fall][-1]
+    start_fall_scl = [f for f in falls if f > start_fall][0]
+    assert start_fall - start_rise_scl >= 15
+    assert start_fall_scl - start_fall >= 15
+    stop_rise = next(edge.cycle for edge in reversed(sda) if edge.level == 1)
+    stop_rise_scl = [r for r in rises if r < stop_rise][-1]
+    assert stop_rise - stop_rise_scl >= 15
+    # Bus-free time after STOP: the program waits at least 33 cycles after STOP.
+    assert certificate.cycles - stop_rise >= 33
+
+
 def test_certificate_verifies_without_source_and_with_source(tmp_path, capsys):
     source = REPO / "programs" / "uart_tx.s"
     spec = REPO / "programs" / "uart_tx.timing.yaml"

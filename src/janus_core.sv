@@ -78,9 +78,13 @@ module janus_core (
   // ---------------------------------------------------------------------
   wire [31:0] instr = iword[cur];
 
+  // Wrap-safe timer comparison: a deadline has passed when the forward
+  // modular distance is zero or positive (MSB clear). Valid waits are up to
+  // 2^31-1 cycles, matching the ISS.
+  wire [31:0] wait_delta = cycle - deadline[cur];
   wire wake = waiting[cur] &&
               (((wait_mask[cur] != 32'd0) && (({8'd0, pin_edge} & wait_mask[cur]) != 32'd0)) ||
-               (dl_en[cur] && (cycle >= deadline[cur])));
+               (dl_en[cur] && !wait_delta[31]));
 
   wire exec = rst_n && !is_halt[cur] && ivalid[cur] && (!waiting[cur] || wake);
 

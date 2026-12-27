@@ -132,6 +132,8 @@ package isa_pkg;
   localparam logic [31:0] IO_PIN_EDGE = 32'h0000801c;
   localparam logic [31:0] IO_CTX_ID = 32'h00008020;
   localparam logic [31:0] IO_BOOT_REQ = 32'h00008024;
+  localparam logic [31:0] IO_PIN_DIR_SET = 32'h00008028;
+  localparam logic [31:0] IO_PIN_DIR_CLR = 32'h0000802c;
 
   // Pin masks
   localparam logic [23:0] PIN_INPUT_MASK = 24'hFF00FF;

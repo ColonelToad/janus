@@ -215,8 +215,12 @@ class Machine:
     def _wake(self, context: Context) -> bool:
         if context.wait_pin_mask and (self.pin_edge & context.wait_pin_mask):
             return True
-        if context.wait_has_deadline and self.cycle >= context.deadline:
-            return True
+        if context.wait_has_deadline:
+            # Compare modulo 2^32: the deadline has passed when the forward
+            # distance is in 0..2^31-1, matching the RTL.
+            delta = (self.cycle - context.deadline) & 0xFFFFFFFF
+            if delta < 0x80000000:
+                return True
         return False
 
     def _execute(self, context: Context) -> None:
@@ -325,7 +329,7 @@ class Machine:
             context.wait_pin_mask = 0
         elif name == "WAITREL":
             context.waiting = True
-            context.deadline = self.cycle + read(fields["rs1"])
+            context.deadline = (self.cycle + read(fields["rs1"])) & 0xFFFFFFFF
             context.wait_has_deadline = True
             context.wait_pin_mask = 0
         elif name == "WAITPIN":
@@ -334,7 +338,7 @@ class Machine:
             context.waiting = True
             context.wait_pin_mask = mask
             context.wait_has_deadline = timeout != 0
-            context.deadline = self.cycle + timeout
+            context.deadline = (self.cycle + timeout) & 0xFFFFFFFF
         elif name == "NOP":
             pass
         elif name == "HALT":
@@ -416,6 +420,10 @@ class Machine:
             self.pin_out &= ~(value & OUTPUT_MASK)
         elif address == self.isa.io_address("PIN_XOR"):
             self.pin_out ^= value & OUTPUT_MASK
+        elif address == self.isa.io_address("PIN_DIR_SET"):
+            self.pin_dir = (self.pin_dir | value) & BIDIR_MASK
+        elif address == self.isa.io_address("PIN_DIR_CLR"):
+            self.pin_dir &= ~(value & BIDIR_MASK)
         elif address == self.isa.io_address("PIN_EDGE"):
             self.pin_edge &= ~value
         elif address == self.isa.io_address("BOOT_REQ"):

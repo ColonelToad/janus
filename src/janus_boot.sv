@@ -19,10 +19,10 @@
 //
 //   2 bad version, 3 length overflow, 4 CRC mismatch, 6 bad flags.
 //
-// A magic mismatch is ignored and the loader keeps scanning for the next
-// 'J', so stray bytes before an image are harmless. A partial packet that
-// goes silent for TIMEOUT cycles is abandoned silently and the loader returns
-// to idle.
+// The magic matcher keeps a sliding five-byte window, so stray bytes and
+// overlapping partial magics (for example "JJANUS") are harmless. A partial
+// packet that goes silent for TIMEOUT cycles is abandoned silently and the
+// loader returns to idle.
 //
 // While boot_hold is high the core is held in reset and this block owns both
 // SRAM write ports. A firmware write of IO_BOOT_REQ with the magic value pulls
@@ -156,6 +156,12 @@ module janus_boot #(
                  (state == S_DATAW) || (state == S_PAYLOAD));
 
   wire [39:0] magic_full = {magic_shift[31:0], rx_data};
+  wire        magic_match = (state == S_MAGIC) && rx_valid &&
+                            (magic_count >= 3'd4) && (magic_full == MAGIC);
+  // Raw (uncomplemented) CRC register after absorbing the five magic bytes.
+  // The loader rescans overlapping windows, so the CRC restarts here whenever
+  // a complete magic is found.
+  localparam logic [31:0] CRC_AFTER_MAGIC = 32'h479C_7EC7;
 
   wire [17:0] total_bytes = {code_words_q, 2'b00} + {data_words_q, 2'b00};
   wire [31:0] field16_next = (field_q >> 8) | ({24'd0, rx_data} << 8);
@@ -266,15 +272,13 @@ module janus_boot #(
         S_MAGIC: begin
           if (rx_valid) begin
             magic_shift <= magic_full;
-            magic_count <= magic_count + 3'd1;
-            if (magic_count == 3'd4) begin
-              if (magic_full == MAGIC) begin
-                field_q   <= 32'd0;
-                field_idx <= 2'd0;
-                state     <= S_VERSION;
-              end else begin
-                state <= S_IDLE;
-              end
+            if (magic_count < 3'd5) begin
+              magic_count <= magic_count + 3'd1;
+            end
+            if (magic_match) begin
+              field_q   <= 32'd0;
+              field_idx <= 2'd0;
+              state     <= S_VERSION;
             end
           end
         end
@@ -483,6 +487,9 @@ module janus_boot #(
 
       if (crc_en) begin
         crc_q <= crc_next;
+      end
+      if (magic_match) begin
+        crc_q <= CRC_AFTER_MAGIC;
       end
 
       if (receiving && (timeout_q == TIMEOUT)) begin

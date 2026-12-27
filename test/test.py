@@ -250,6 +250,80 @@ async def test_pins_and_memory_mapped_io(dut):
 
 
 @cocotb.test()
+async def test_pin_dir_set_clear_atomic(dut):
+    """PIN_DIR_SET/CLR update individual direction bits without clobbering."""
+    source = """
+        LI32  r1, 0x8000
+        LI32  r2, 0x00850000
+        SW    r2, 0x0C(r1)      ; drive pins 16, 18 and 23
+        LI32  r3, 0x00010000
+        SW    r3, 0x2C(r1)      ; release pin 16 only
+        LI32  r4, 0x00020000
+        SW    r4, 0x28(r1)      ; drive pin 17 only
+        HALT
+    """
+    await H.start_program_source(dut, source)
+    await H.wait_halted(dut, 0)
+    # Pins 18 and 23 must survive both atomic updates: 0x86 in uio_oe.
+    assert int(dut.uio_oe.value) == 0x86
+
+
+@cocotb.test()
+async def test_waitabs_wraps(dut):
+    """WAITABS uses wrap-safe modular comparison across the 32-bit boundary."""
+    source = """
+        LI    r1, 24
+        WAITABS r1
+        LI    r2, 0x5A
+        HALT
+    """
+    await H.start_program_source(dut, source, initial_cycle=0xFFFFFFE0)
+    await ClockCycles(dut.clk, 20)
+    assert H.rtl_state(dut)["halted"][0] == 0, "WAITABS woke before the counter wrapped"
+    await ClockCycles(dut.clk, 80)
+    state = H.rtl_state(dut)
+    assert state["halted"][0] == 1
+    assert state["regs"][0][2] == 0x5A
+
+
+@cocotb.test()
+async def test_waitrel_wraps(dut):
+    """WAITREL uses wrap-safe modular comparison across the 32-bit boundary."""
+    source = """
+        LI    r1, 48
+        WAITREL r1
+        LI    r2, 0x5A
+        HALT
+    """
+    await H.start_program_source(dut, source, initial_cycle=0xFFFFFFE0)
+    await ClockCycles(dut.clk, 20)
+    assert H.rtl_state(dut)["halted"][0] == 0, "WAITREL woke before the counter wrapped"
+    await ClockCycles(dut.clk, 100)
+    state = H.rtl_state(dut)
+    assert state["halted"][0] == 1
+    assert state["regs"][0][2] == 0x5A
+
+
+@cocotb.test()
+async def test_waitpin_timeout_wraps(dut):
+    """WAITPIN timeout uses wrap-safe modular comparison across the boundary."""
+    source = """
+        LI    r1, 1
+        LI    r2, 48
+        WAITPIN r1, r2
+        LI    r3, 0x5A
+        HALT
+    """
+    await H.start_program_source(dut, source, initial_cycle=0xFFFFFFE0)
+    await ClockCycles(dut.clk, 20)
+    assert H.rtl_state(dut)["halted"][0] == 0, "WAITPIN timed out before the counter wrapped"
+    await ClockCycles(dut.clk, 100)
+    state = H.rtl_state(dut)
+    assert state["halted"][0] == 1
+    assert state["regs"][0][3] == 0x5A
+
+
+@cocotb.test()
 async def test_random_lockstep(dut):
     """Random programs must match the ISS architectural state every cycle."""
     for seed in (1, 2, 3):

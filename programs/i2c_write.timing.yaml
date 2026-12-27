@@ -4,14 +4,14 @@ signals:
   sda: {pin: 17, open_drain: true, idle: 1}
 constraints:
   - type: period
-    label: SCL bit period with 70-cycle byte boundaries
+    label: SCL bit period with 72-cycle byte boundaries
     signal: scl
     polarity: rising
-    cycles: 62
+    cycles: 64
     tolerance: 0
     skip_first: 1
     skip_last: 1
-    boundary: {every: 9, cycles: 70, tolerance: 0}
+    boundary: {every: 9, cycles: 72, tolerance: 0}
   - type: pulse_width
     label: SCL high phase (START setup is 36 cycles)
     signal: scl

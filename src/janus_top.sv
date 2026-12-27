@@ -165,7 +165,8 @@ module tt_um_coloneltoad_janus (
       .cycle      (cycle),
       .ctx_id     (cycle[0]),
       .boot_req   (boot_req),
-      .boot_clear (boot_clear)
+      .boot_clear (boot_clear),
+      .boot_hold  (boot_hold)
   );
 
   janus_boot u_boot (
@@ -189,12 +190,13 @@ module tt_um_coloneltoad_janus (
       .cycle      (cycle)
   );
 
-  // During boot, uo_out[0] carries the loader's UART TX; after release the
-  // pin returns to firmware control through PIN_OUT.
-  assign uo_out[7:1] = pin_out[15:9];
+  // During boot, uo_out[0] carries the loader's UART TX and every other
+  // output-capable pin is released/held low; after release the pins return
+  // to firmware control through PIN_OUT and PIN_DIR.
+  assign uo_out[7:1] = boot_hold ? 7'b0 : pin_out[15:9];
   assign uo_out[0]   = boot_hold ? boot_tx : pin_out[8];
-  assign uio_out     = pin_out[23:16];
-  assign uio_oe      = pin_dir[23:16];
+  assign uio_out     = boot_hold ? 8'b0 : pin_out[23:16];
+  assign uio_oe      = boot_hold ? 8'b0 : pin_dir[23:16];
 
   // List all unused inputs to prevent warnings
   wire _unused = &{ena, halted, 1'b0};
