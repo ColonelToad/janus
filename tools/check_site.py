@@ -125,7 +125,16 @@ def main() -> int:
 
     for name in ("tinytapeout.oas", "gds_render.png", "assets/site.css", "assets/site.js",
                  "assets/favicon.svg", "assets/die-render-1000.jpg",
-                 "assets/die-render-1800.jpg", "assets/handoff-cadence.svg"):
+                 "assets/die-render-1800.jpg", "assets/die-sram-detail.jpg",
+                 "assets/die-logic-detail.jpg", "assets/handoff-cadence.svg",
+                 "assets/plate-uart.svg", "assets/plate-spi.svg", "assets/plate-i2c.svg",
+                 "assets/fonts/bricolage-grotesque-latin.woff2",
+                 "assets/fonts/instrument-sans-latin.woff2",
+                 "assets/fonts/instrument-sans-italic-latin.woff2",
+                 "assets/fonts/spline-sans-mono-latin.woff2",
+                 "assets/fonts/OFL-BricolageGrotesque.txt",
+                 "assets/fonts/OFL-InstrumentSans.txt",
+                 "assets/fonts/OFL-SplineSansMono.txt"):
         if not (SITE / name).is_file():
             errors.append(f"missing required site file: {name}")
         elif (SITE / name).stat().st_size == 0:

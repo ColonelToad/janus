@@ -7,57 +7,98 @@
   <meta name="description" content="Open the JANUS 3D die viewer with the hardened OAS layout.">
   <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
   <style>
+    @font-face {
+      font-family: "Bricolage Grotesque";
+      src: url("../assets/fonts/bricolage-grotesque-latin.woff2") format("woff2");
+      font-weight: 400 800;
+      font-display: swap;
+    }
+    @font-face {
+      font-family: "Instrument Sans";
+      src: url("../assets/fonts/instrument-sans-latin.woff2") format("woff2");
+      font-weight: 400 700;
+      font-display: swap;
+    }
+    @font-face {
+      font-family: "Spline Sans Mono";
+      src: url("../assets/fonts/spline-sans-mono-latin.woff2") format("woff2");
+      font-weight: 400 600;
+      font-display: swap;
+    }
     body {
       margin: 0;
       min-height: 100vh;
       display: grid;
       place-items: center;
       padding: 24px;
-      background: #faf9f5;
-      color: #141413;
-      font-family: "Helvetica Neue", Arial, sans-serif;
+      background:
+        radial-gradient(700px 380px at 80% 10%, rgba(49, 95, 216, 0.22), transparent 70%),
+        radial-gradient(520px 380px at 10% 90%, rgba(201, 70, 36, 0.16), transparent 70%),
+        #090f15;
+      color: #edf3f7;
+      font-family: "Instrument Sans", "Segoe UI", Arial, sans-serif;
       line-height: 1.6;
     }
     main {
-      max-width: 38rem;
-      padding: 28px;
-      border: 1px solid #dfdbd0;
-      border-radius: 12px;
-      background: #fffefa;
+      width: min(100%, 40rem);
+      padding: 30px;
+      border: 1px solid rgba(176, 204, 225, 0.2);
+      border-radius: 20px;
+      background: rgba(15, 24, 33, 0.92);
+      box-shadow: 0 34px 70px rgba(0, 0, 0, 0.4);
     }
+    .kicker {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      margin: 0 0 18px;
+      font-family: "Spline Sans Mono", ui-monospace, monospace;
+      font-size: 10px;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: #ffc857;
+    }
+    .kicker i { width: 8px; height: 8px; border-radius: 50%; background: #72e0a5; box-shadow: 0 0 0 4px rgba(114, 224, 165, 0.14); }
     h1 {
-      margin: 0 0 8px;
-      font-family: Georgia, serif;
-      font-size: clamp(28px, 5vw, 40px);
-      font-weight: 400;
-      letter-spacing: -0.02em;
+      margin: 0 0 12px;
+      font-family: "Bricolage Grotesque", "Trebuchet MS", sans-serif;
+      font-size: clamp(2.1rem, 6vw, 3rem);
+      font-weight: 680;
+      line-height: 0.98;
+      letter-spacing: -0.04em;
     }
-    p { color: #5e5d59; }
-    a { color: #9f4b2f; text-underline-offset: 3px; }
-    .actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 20px; }
+    p { margin: 0 0 16px; color: #a9bac8; font-size: 15px; }
+    code { font-family: "Spline Sans Mono", ui-monospace, monospace; font-size: 0.85em; color: #cfe0ec; }
+    .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 22px; }
     .btn {
       display: inline-flex;
-      padding: 10px 16px;
-      border: 1px solid #141413;
-      border-radius: 5px;
-      background: #141413;
-      color: #faf9f5;
+      align-items: center;
+      justify-content: center;
+      padding: 11px 16px;
+      border: 1px solid #ffc857;
+      border-radius: 9px;
+      background: #ffc857;
+      color: #1a1302;
       text-decoration: none;
-      font-family: ui-monospace, Menlo, Consolas, monospace;
-      font-size: 12px;
-      letter-spacing: 0.05em;
-      text-transform: uppercase;
+      font-family: "Spline Sans Mono", ui-monospace, monospace;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.03em;
     }
-    .btn.secondary { background: transparent; color: #141413; }
+    .btn.secondary { background: transparent; color: #edf3f7; border-color: rgba(176, 204, 225, 0.28); }
+    .btn:hover { filter: brightness(1.07); }
+    .btn:focus-visible { outline: 2px solid #7da6ff; outline-offset: 3px; }
   </style>
 </head>
 <body>
   <main>
+    <p class="kicker"><i aria-hidden="true"></i>JANUS · PLATE 07 · GDS 8f7c894</p>
     <h1>Opening the JANUS 3D viewer…</h1>
     <p>
       The hardened OAS layout is loaded by the Tiny Tapeout GDS viewer. If the redirect
       does not happen automatically, use the link below.
     </p>
+    <p><code>gds-viewer.tinytapeout.com</code> opens the preserved <code>tinytapeout.oas</code> from this site.</p>
     <div class="actions">
       <a class="btn" id="viewer-link" href="https://gds-viewer.tinytapeout.com/?pdk=ihp-sg13cmos5l&amp;model=https%3A%2F%2Fcoloneltoad.github.io%2Fjanus%2Ftinytapeout.oas">Open 3D viewer</a>
       <a class="btn secondary" href="../">Back to JANUS</a>

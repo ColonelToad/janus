@@ -4,16 +4,19 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>JANUS — Two contexts, fluid roles, one frozen chip</title>
-  <meta name="description" content="JANUS is a programmable 32-bit protocol emulator for the Jane Street / Tiny Tapeout competition: two deterministic hardware contexts, four firmware-defined roles and checkable finite-trace timing certificates.">
-  <meta name="theme-color" content="#faf9f5">
+  <meta name="description" content="JANUS is a programmable 32-bit protocol emulator for the Jane Street / Tiny Tapeout competition: two deterministic hardware contexts, four firmware-defined roles, a live mid-capture handoff replay and checkable finite-trace timing certificates.">
+  <meta name="theme-color" content="#090f15">
   <meta property="og:title" content="JANUS — Two contexts, fluid roles, one frozen chip">
-  <meta property="og:description" content="A 25 MHz, 8×4-tile protocol emulator with four role-fluid compositions and checkable finite-trace timing certificates.">
+  <meta property="og:description" content="One chip. Two contexts. Fluid roles. Replay the real CAPM 8 handoff and inspect the finite-trace certificate behind it.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://coloneltoad.github.io/janus/">
   <meta property="og:image" content="https://coloneltoad.github.io/janus/assets/die-render-1000.jpg">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="preload" href="assets/fonts/bricolage-grotesque-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/fonts/instrument-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="assets/site.css">
-  <script src="assets/site.js"></script>
+  <script>document.documentElement.classList.replace("no-js", "js");</script>
+  <script src="assets/site.js" defer></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -21,744 +24,900 @@
   <header class="site-header">
     <div class="wrap header-inner">
       <a class="brand" href="#top" aria-label="JANUS home">
-        <span class="brand-mark" aria-hidden="true"><i></i><i></i></span>
-        <span class="brand-text">
-          <strong>JANUS</strong>
-          <span>Two contexts · one chip</span>
-        </span>
+        <svg class="brand-mark" viewBox="0 0 44 40" width="40" height="36" aria-hidden="true">
+          <rect x="2" y="2" width="40" height="36" rx="8" fill="#0b1117"/>
+          <rect x="9" y="9" width="9" height="15" rx="2.5" fill="#ff7856"/>
+          <rect x="26" y="9" width="9" height="15" rx="2.5" fill="#7da6ff"/>
+          <rect x="9" y="27" width="9" height="5" rx="1.5" fill="#7da6ff"/>
+          <rect x="26" y="27" width="9" height="5" rx="1.5" fill="#ff7856"/>
+          <rect x="19" y="6" width="1.5" height="28" rx=".75" fill="#e7edf0" opacity=".75"/>
+        </svg>
+        <span class="brand-text"><strong>JANUS</strong><span>two contexts · one die</span></span>
       </a>
-      <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav" aria-label="Toggle navigation">
-        <span aria-hidden="true"></span>
-      </button>
-      <nav aria-label="Primary">
-        <ul class="nav-list" id="site-nav">
-          <li><a href="#overview">Overview</a></li>
-          <li><a href="#architecture">Architecture</a></li>
-          <li><a href="#roles">Roles</a></li>
-          <li><a href="#certificates">Certificates</a></li>
-          <li><a href="#gds">GDS</a></li>
-          <li><a href="#verification">Verification</a></li>
-          <li><a href="#docs">Docs</a></li>
-          <li><a class="nav-github" href="https://github.com/ColonelToad/janus">GitHub ↗</a></li>
-        </ul>
+      <nav class="site-nav" aria-label="Primary">
+        <a href="#handoff">Replay</a>
+        <a href="#roles">Roles</a>
+        <a href="#certificate">Certificates</a>
+        <a href="#protocols">Protocols</a>
+        <a href="#silicon">Silicon</a>
+        <a href="#evidence">Evidence</a>
+        <a class="nav-repo" href="https://github.com/ColonelToad/janus">Repo ↗</a>
       </nav>
     </div>
   </header>
 
   <main id="main">
-    <section class="hero" id="top">
-      <div class="wrap hero-grid">
-        <div>
-          <div class="label">Jane Street Protocol Emulator ASIC Competition · IHP SG13CMOS5L</div>
-          <h1>One chip.<br><em>Two contexts.</em><br>Fluid roles.</h1>
-          <p class="dek">
-            JANUS is a programmable 32-bit protocol emulator for the March 2027 Tiny Tapeout
-            shuttle. Firmware bit-bangs all 24 digital pins with exact cycle waits, while two
-            deterministic hardware contexts take turns on the same frozen RTL.
-          </p>
-          <p class="hero-facts">
-            8×4 tiles (~1.0 mm² allocation) · 25 MHz (40 ns) · precheck 10/10 ·
-            GDS and gate-level boot smoke passed at <code>8f7c894</code>.
-          </p>
+    <section class="hero" id="top" aria-labelledby="hero-title">
+      <div class="hero-grid-bg" aria-hidden="true"></div>
+      <div class="wrap hero-inner">
+        <div class="hero-copy">
+          <p class="eyebrow"><span class="pulse-dot" aria-hidden="true"></span>Jane Street × Tiny Tapeout · Protocol Emulator ASIC</p>
+          <h1 id="hero-title">One chip.<br>Two contexts.<br><span>Fluid roles.</span></h1>
+          <p class="hero-lead">JANUS is a programmable 32-bit protocol emulator where firmware changes <em>what</em> the chip does while the silicon stays frozen. The same two hardware contexts act as a UART↔SPI bridge, a command-driven workbench, a live mid-capture handoff, and a supervisor that reflashes the chip without an external reset.</p>
           <div class="hero-actions">
-            <a class="btn-primary" href="https://github.com/ColonelToad/janus/blob/main/docs/case-study.md">Read the case study</a>
-            <a class="btn" href="viewer/">Open 3D die viewer</a>
-            <a class="btn" href="https://github.com/ColonelToad/janus">Source on GitHub</a>
+            <a class="btn btn-primary" href="#handoff">Run the handoff replay <span aria-hidden="true">↓</span></a>
+            <a class="btn btn-ghost" href="#evidence">Inspect the evidence</a>
           </div>
-        </div>
-
-        <aside class="hero-board" aria-label="Two-context issue-slot schematic">
-          <div class="board-head">
-            <span class="label">Issue-slot schematic</span>
-            <span class="label">25 MHz · 40 ns</span>
-          </div>
-          <div class="board-slots" aria-hidden="true">
-            <span></span><span></span><span></span><span></span><span></span><span></span>
-            <span></span><span></span><span></span><span></span><span></span><span></span>
-          </div>
-          <div class="ctx-panel">
-            <span class="ctx-badge ctx0">Context 0</span>
-            <div>
-              <strong>Even-cycle issue slot</strong>
-              <p>Own PC, 16 registers, wait state and sticky pin-edge flags.</p>
-            </div>
-          </div>
-          <div class="shared-bar">SHARED · 4 KB instruction SRAM · 2 KB data SRAM · 32-bit CYCLE · 24 pins</div>
-          <div class="ctx-panel">
-            <span class="ctx-badge ctx1">Context 1</span>
-            <div>
-              <strong>Odd-cycle issue slot</strong>
-              <p>A stall idles only its own slot; the other context keeps its exact cadence.</p>
-            </div>
-          </div>
-          <p class="board-note">
-            A stalled context never steals the other context's slot. That fixed parity makes
-            role handoffs and timing checks deterministic.
-          </p>
-        </aside>
-      </div>
-    </section>
-
-    <section class="section" id="overview">
-      <div class="wrap">
-        <div class="section-head">
-          <span class="section-index">01 / Overview</span>
-          <div>
-            <h2 class="section-title">Protocols move into firmware, not silicon blocks.</h2>
-            <p class="lede">
-              Instead of adding a UART, SPI or I2C engine for every protocol, a compact
-              two-context processor gives firmware direct control of every pin and cycle.
-            </p>
-          </div>
-        </div>
-
-        <div class="overview-grid">
-          <div class="overview-copy">
-            <p class="statement">
-              How much behavior can the same two contexts express by <em>changing roles?</em>
-            </p>
-            <div class="prose">
-              <p>
-                JANUS is a small custom CPU built for cycle-accurate pin timing. Its fixed-width
-                32-bit ISA, 16 registers per context, shared memories and wait instructions are
-                enough to bit-bang protocols and compose the pair different ways.
-              </p>
-              <p>
-                The competition asks for flexibility. The answer here is a single frozen design
-                that runs as a <strong>UART ↔ SPI bridge</strong>, a <strong>shell and
-                capture workbench</strong>, a <strong>live mid-capture role handoff</strong> and
-                a <strong>supervisor/worker pair</strong> that reflashes the chip over UART
-                without an external reset.
-              </p>
-              <p>
-                Every claim is anchored in the repository: executable tests, a single-source
-                ISA generator, finite-trace timing certificates, and a hosted Tiny Tapeout
-                GDS/precheck run on commit <code>8f7c894</code>.
-              </p>
-            </div>
-          </div>
-
-          <dl class="spec-list">
-            <div><dt>Process</dt><dd>IHP SG13CMOS5L via Tiny Tapeout</dd></div>
-            <div><dt>Area</dt><dd>8×4 tiles <span>· 1.225 mm² die bbox</span></dd></div>
-            <div><dt>Clock</dt><dd>25 MHz <span>· 40 ns period</span></dd></div>
-            <div><dt>Memories</dt><dd>1024×32 imem <span>+ 512×32 dmem SRAM macros</span></dd></div>
-            <div><dt>Contexts</dt><dd>Two <span>· even / odd issue slots</span></dd></div>
-            <div><dt>I/O</dt><dd>8 in <span>· 8 out · 8 bidirectional</span></dd></div>
-            <div><dt>Boot</dt><dd>UART 115200 8N1 <span>· CRC-32 image loader</span></dd></div>
-            <div><dt>Top module</dt><dd><code>tt_um_coloneltoad_janus</code></dd></div>
-            <div><dt>License</dt><dd>Apache-2.0</dd></div>
-            <div><dt>RTL status</dt><dd>Unchanged since <code>8f7c894</code></dd></div>
+          <dl class="hero-stats" aria-label="JANUS at a glance">
+            <div><dt>Clock</dt><dd>25<small>MHz</small></dd></div>
+            <div><dt>Contexts</dt><dd>2<small>even / odd</small></dd></div>
+            <div><dt>Roles</dt><dd>4<small>firmware</small></dd></div>
+            <div><dt>Timing certs</dt><dd>5<small>verified</small></dd></div>
           </dl>
         </div>
-      </div>
-    </section>
 
-    <section class="section" id="architecture">
-      <div class="wrap">
-        <div class="section-head">
-          <span class="section-index">02 / Architecture</span>
-          <div>
-            <h2 class="section-title">Two fixed issue slots, one small machine.</h2>
-            <p class="lede">
-              Context 0 issues on even cycles and context 1 on odd cycles. They share memories
-              and pins, but keep separate architectural state and wait states.
-            </p>
-          </div>
-        </div>
+        <div class="hero-visual">
+          <figure class="die-plate">
+            <div class="plate-tag plate-tag-left">GDS · 8f7c894</div>
+            <div class="plate-tag plate-tag-right">IHP SG13CMOS5L · 8×4 tiles</div>
+            <div class="die-frame">
+              <img src="assets/die-render-1000.jpg" width="1000" height="412" alt="Actual routed GDS render of the JANUS die: a wide rectangular floorplan with logic and two SRAM macros on the IHP SG13CMOS5L process.">
+              <span class="die-callout callout-left" aria-hidden="true"><b>2 SRAM macros</b>4 KB imem + 2 KB dmem</span>
+              <span class="die-callout callout-right" aria-hidden="true"><b>21,275 cells</b>43.4% utilized</span>
+            </div>
+            <figcaption>Routed GDS render from the accepted Tiny Tapeout flow on <code>8f7c894</code>. Not fabricated; evidence is simulation, gate-level smoke and hosted precheck.</figcaption>
+          </figure>
 
-        <div class="arch-layout">
-          <div>
-            <div class="prose">
-              <p>
-                <strong>No protocol-specific datapaths.</strong> The chip has no hardware UART,
-                SPI or I2C shift blocks. Firmware toggles per-pin direction, drives outputs and
-                reads synchronized inputs; protocols live in assembly source.
-              </p>
-              <p>
-                <strong>Deterministic by construction.</strong> A 32-bit free-running
-                <code>CYCLE</code> counter, <code>WAITREL</code>, <code>WAITABS</code> and
-                <code>WAITPIN</code> provide exact delays and edge wakeups. A stalled context
-                leaves only its own slot idle.
-              </p>
+          <div class="switchboard" aria-label="Context switchboard concept">
+            <div class="switchboard-head">
+              <span>CONTEXT SWITCHBOARD</span>
+              <span>40 ns issue slots</span>
             </div>
-            <div class="arch-points">
-              <div>
-                <h3>One source for ISA and RTL constants</h3>
-                <p><code>isa/isa.yaml</code> generates the SystemVerilog package, assembler tables and ISA reference.</p>
+            <div class="switch-row">
+              <span class="ctx-badge ctx0">C0</span>
+              <div class="switch-role">
+                <span class="role-label">UART peer / shell</span>
+                <span class="role-when">even cycles · pin 0 / 8</span>
               </div>
-              <div>
-                <h3>Shared-memory composition without locks</h3>
-                <p>Single-writer rings and mailboxes in data SRAM let the contexts cooperate with deterministic ownership.</p>
+              <span class="slot-glyph" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span>
+            </div>
+            <div class="switch-mid"><span>CAPM 8 live handoff ⇄ roles swap, contexts stay</span></div>
+            <div class="switch-row">
+              <span class="ctx-badge ctx1">C1</span>
+              <div class="switch-role">
+                <span class="role-label">SPI / capture data plane</span>
+                <span class="role-when">odd cycles · pins 9 / 10 / 11 / 1</span>
               </div>
-              <div>
-                <h3>Boot, run and re-enter the loader</h3>
-                <p>The UART loader checks CRC-32 on both SRAM images. Firmware can write <code>BOOT_REQ</code> to accept a replacement image with no reset pin.</p>
-              </div>
-              <div>
-                <h3>Portable host toolchain</h3>
-                <p>Python assembler, cycle-accurate ISS, image builder, flasher and certificate verifier fit beside cocotb and the RTL.</p>
-              </div>
-            </div>
-          </div>
-
-          <div class="arch-diagram" role="img" aria-label="Block diagram: context 0 on even cycles and context 1 on odd cycles share instruction memory, data memory, cycle counter and pin block.">
-            <div class="arch-diagram-head">
-              <span class="label">Core · one cycle loop</span>
-              <span class="label">CYCLE++</span>
-            </div>
-            <div class="arch-lanes">
-              <div class="arch-box ctx0-box">
-                <span class="eyebrow">Even cycle</span>
-                <h4>Context 0</h4>
-                <p>PC · 16 registers · wait state</p>
-              </div>
-              <div class="arch-box ctx1-box">
-                <span class="eyebrow">Odd cycle</span>
-                <h4>Context 1</h4>
-                <p>PC · 16 registers · wait state</p>
-              </div>
-            </div>
-            <div class="slot-rail" aria-hidden="true">
-              <span class="rail-label">ISSUE</span>
-              <span class="s0">C0</span><span class="s1">C1</span>
-              <span class="s0">C0</span><span class="s1">C1</span>
-              <span class="s0">C0</span><span class="s1">C1</span>
-              <span class="s0">C0</span><span class="s1">C1</span>
-            </div>
-            <div class="arch-shared">
-              <div><strong>imem 1024×32</strong><span>4 KB instruction SRAM</span></div>
-              <div><strong>dmem 512×32</strong><span>2 KB data SRAM</span></div>
-              <div><strong>CYCLE + pin block</strong><span>32-bit counter · 24 pins</span></div>
-            </div>
-            <div class="arch-io">
-              <span>ui_in[7:0] · uio[7:0] · uo_out[7:0]</span>
-              <span>2-FF sync · sticky edges</span>
-            </div>
-            <div class="arch-flow" aria-label="Firmware workflow">
-              <b>edit .s</b><span>→</span><b>janus asm</b><span>→</span><b>janus flash</b><span>→</span><b>run ctx0 + ctx1</b>
+              <span class="slot-glyph" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span>
             </div>
           </div>
         </div>
       </div>
+      <div class="provenance-rail">
+        <div class="wrap rail-inner">
+          <span class="rail-label">EVIDENCE ON THE BENCH</span>
+          <a href="https://github.com/ColonelToad/janus/commit/8f7c894145ed52ad34e217fbd8ef1d32d48e66ce"><span class="dot pass"></span>RTL frozen at 8f7c894</a>
+          <a href="#silicon"><span class="dot pass"></span>Precheck 10/10 · gate smoke 1/1</a>
+          <a href="#certificate"><span class="dot pass"></span>Certificates 5/5 verified</a>
+          <a href="#evidence"><span class="dot pass"></span>Tests 74 Python · 33/33 RTL</a>
+        </div>
+      </div>
     </section>
 
-    <section class="section" id="roles">
+    <section class="section section-light" id="idea" aria-labelledby="idea-title">
       <div class="wrap">
-        <div class="section-head">
-          <span class="section-index">03 / Role fluidity</span>
-          <div>
-            <h2 class="section-title">One pair of contexts, composed four ways.</h2>
-            <p class="lede">
-              Each role is a firmware program on the same hardened RTL. Shared memory and fixed
-              issue slots make the compositions cheap, and the limits are stated plainly.
-            </p>
+        <header class="section-head plate-head">
+          <div class="plate-index"><span>PLATE 01</span><span>ARCHITECTURE</span></div>
+          <div class="section-head-copy">
+            <p class="eyebrow eyebrow-dark">The idea in one breath</p>
+            <h2 id="idea-title">Software decides <em>what</em>.<br>Two contexts decide <em>when</em>.</h2>
+            <p class="section-lead">Most protocol-emulator designs add engines or protocol blocks. JANUS keeps the RTL small and reprogrammable: a fixed-width 32-bit ISA, direct pin control, and two hardware contexts that take turns on a deterministic cycle grid. Change the firmware, and the same die becomes a different instrument.</p>
           </div>
+        </header>
+
+        <div class="principle-grid">
+          <article class="principle-card">
+            <span class="card-num">01</span>
+            <h3>No protocol engines</h3>
+            <p>All 24 digital pins are driven directly by firmware. UART, SPI, I²C and capture timing live in programs, not fixed silicon blocks. A new behaviour is an assembled image, not an RTL spin.</p>
+            <a class="text-link" href="https://github.com/ColonelToad/janus/blob/main/docs/architecture.md">Architecture notes ↗</a>
+          </article>
+          <article class="principle-card">
+            <span class="card-num">02</span>
+            <h3>Deterministic issue slots</h3>
+            <p>Context 0 issues on even cycles; context 1 issues on odd cycles. Each has its own PC, register file and wait state. A stalled context leaves <em>its own</em> slot idle and never steals the other's, so timing composes.</p>
+            <a class="text-link" href="https://github.com/ColonelToad/janus/blob/main/docs/isa.md">ISA reference ↗</a>
+          </article>
+          <article class="principle-card">
+            <span class="card-num">03</span>
+            <h3>Time you can check</h3>
+            <p>A free-running 32-bit <code>CYCLE</code> counter plus <code>WAITREL</code>, <code>WAITABS</code> and <code>WAITPIN</code> make cycle-exact pin edges practical. Each timing claim ships with a contract, an ISS witness and a verifier.</p>
+            <a class="text-link" href="https://github.com/ColonelToad/janus/blob/main/docs/timing.md">Timing certificates ↗</a>
+          </article>
         </div>
 
-        <div class="mode-grid">
-          <article class="mode-card">
-            <div class="mode-head">
-              <div class="mode-kicker"><span class="mode-letter">A</span> Bridge</div>
-              <div class="mode-file">programs/bridge_uart_spi.s</div>
-            </div>
-            <div class="mode-flow">
-              <span>UART 8N1</span><span class="arrow">↔</span><span>2 shared rings</span><span class="arrow">↔</span><span>SPI mode 0</span>
-            </div>
-            <p class="mode-desc">
-              Context 0 is a UART peer on pins 0/8; context 1 is an SPI master on pins 9/10/11/1.
-              Each direction has its own 64-byte ring, holding 63 entries before overflow.
-            </p>
-            <ul class="fact-list">
-              <li>1, 4 and 16 paced bytes cross in both directions with overflow counters at zero.</li>
-              <li>A reset mid-UART frame leaves no stale byte; the next byte crosses cleanly.</li>
-              <li>With context 1 parked and 63 bytes queued, the next byte drops and the overflow counter increments.</li>
-            </ul>
-            <p class="mode-note">Evidence: <code>test/test_bridge.py</code> with independent pin-level UART and SPI agents.</p>
-          </article>
-
-          <article class="mode-card">
-            <div class="mode-head">
-              <div class="mode-kicker"><span class="mode-letter">B</span> Workbench</div>
-              <div class="mode-file">programs/workbench.s</div>
-            </div>
-            <div class="mode-flow">
-              <span>UART shell</span><span class="arrow">→</span><span>request mailbox</span><span class="arrow">→</span><span>SPI + capture</span>
-            </div>
-            <p class="mode-desc">
-              Context 0 parses line commands; context 1 performs timing-critical SPI transfers
-              and pin capture. A request/status mailbox couples the control and data planes.
-            </p>
-            <ul class="fact-list">
-              <li><code>PING</code> → <code>PONG</code>; <code>SPI.W</code> transfers 1–31 bytes in SPI mode 0.</li>
-              <li><code>CAP &lt;n&gt;</code> captures 1–256 samples every 10 cycles: 2.5 Msps at 25 MHz, 102.4 µs full buffer.</li>
-              <li><code>CAP 8</code> has a finite-scenario certificate: eight context-1 stores exactly 10 cycles apart.</li>
-            </ul>
-            <p class="mode-note">Evidence: <code>test/test_workbench.py</code> and <code>programs/workbench.timing.yaml</code>.</p>
-          </article>
-
-          <article class="mode-card wide">
-            <div class="mode-head">
-              <div class="mode-kicker"><span class="mode-letter">C</span> Live role handoff</div>
-              <div class="mode-file">programs/role_handoff.s</div>
-            </div>
-            <div class="mode-flow">
-              <span>Context 1 captures</span><span class="arrow">→</span><span>CAPM live swap</span><span class="arrow">→</span><span>Context 0 captures</span><span class="arrow">→</span><span>roles exchanged</span>
-            </div>
-            <p class="mode-desc">
-              Both contexts carry the same shell and data-role code. With context 0 as shell and
-              context 1 as data plane, <code>CAPM 8</code> captures four samples on the old data
-              context, swaps shell and data roles mid-capture, and captures four more on the old
-              shell. A second <code>CAPM</code> swaps them back — no reset, reflash or new image.
-            </p>
-            <ul class="fact-list">
-              <li><code>WHO</code> reads hardware <code>IO_CTX_ID</code>: <code>I 0</code> before the swap, <code>I 1</code> after, then <code>I 0</code> again after swapping back.</li>
-              <li>Store offsets are <code>[0, 10, 20, 30, 41, 51, 61, 71]</code>; issuing contexts are <code>[1,1,1,1,0,0,0,0]</code>.</li>
-              <li>Each half keeps a 10-cycle stride. The 41-cycle crossing includes a deterministic <strong>+1 cycle parity step</strong>.</li>
-            </ul>
-            <figure class="handoff-figure">
-              <div class="handoff-scroll">
-                <img src="assets/handoff-cadence.svg" width="1000" height="278" alt="Timeline of CAPM 8 stores. Context 1 owns offsets 0, 10, 20 and 30 with values 5, 5, 1 and 1. After the live swap, context 0 owns offsets 41, 51, 61 and 71 with the same values. The gap between 30 and 41 is a 10-cycle stride plus a deterministic 1-cycle parity step." decoding="async">
+        <figure class="architecture-plate" id="architecture">
+          <div class="plate-bar">
+            <span class="plate-kicker">PLATE 01 · BLOCK SCHEMATIC</span>
+            <span class="plate-meta">FROZEN RTL · 25 MHz · 40 ns</span>
+          </div>
+          <div class="arch-diagram">
+            <div class="arch-row arch-contexts">
+              <div class="arch-box arch-ctx arch-ctx0">
+                <div class="arch-box-head"><span class="ctx-badge ctx0">C0</span><span>HARDWARE CONTEXT 0</span></div>
+                <strong>Even cycles</strong>
+                <p>PC · 16 registers · wait state<br>Issues on cycles 0, 2, 4, …</p>
               </div>
-              <figcaption>
-                Verified ISS witness rendered as a schematic: eight stores, two issuing
-                contexts, one 1-cycle parity step. The RTL cocotb test monitors the same
-                write-port addresses, raw values, contexts and offsets.
-              </figcaption>
-            </figure>
-            <p class="mode-note">
-              Evidence: <code>test/test_role_handoff.py</code> and <code>programs/role_handoff.timing.yaml</code>.
-              This is a firmware role exchange between two live contexts; it is not hardware
-              context reconfiguration or per-context image loading.
-            </p>
+              <div class="arch-slot-strip" aria-label="Alternating issue slots: context 0 on even cycles, context 1 on odd cycles">
+                <span class="slot">C0</span><span class="slot alt">C1</span><span class="slot">C0</span><span class="slot alt">C1</span><span class="slot">C0</span><span class="slot alt">C1</span>
+                <small>40 ns</small>
+              </div>
+              <div class="arch-box arch-ctx arch-ctx1">
+                <div class="arch-box-head"><span class="ctx-badge ctx1">C1</span><span>HARDWARE CONTEXT 1</span></div>
+                <strong>Odd cycles</strong>
+                <p>PC · 16 registers · wait state<br>Issues on cycles 1, 3, 5, …</p>
+              </div>
+            </div>
+            <div class="arch-bus" aria-hidden="true"><span>shared memory &amp; pin bus</span></div>
+            <div class="arch-row arch-memory">
+              <div class="arch-box">
+                <span class="arch-mini">1024 × 32 · 4 KB</span>
+                <strong>Instruction SRAM</strong>
+                <p>Single image shared by both contexts. The bootloader loads it over UART with CRC-32.</p>
+              </div>
+              <div class="arch-box">
+                <span class="arch-mini">512 × 32 · 2 KB</span>
+                <strong>Data SRAM</strong>
+                <p>Shared rings, mailboxes and capture buffers. One writer per index keeps compositions lock-free.</p>
+              </div>
+              <div class="arch-box">
+                <span class="arch-mini">24 digital pins</span>
+                <strong>Pin block + cycle counter</strong>
+                <p>Per-pin direction, edge flags, <code>WAITPIN</code> and a free-running 32-bit <code>CYCLE</code>.</p>
+              </div>
+            </div>
+          </div>
+          <figcaption><strong>Schematic, not a scale drawing.</strong> The two contexts share memories and the pin block but keep separate PCs, register files and wait states. Because issue slots are fixed, shared-memory handoffs and pin timing stay predictable. Full detail: <a href="https://github.com/ColonelToad/janus/blob/main/docs/architecture.md">docs/architecture.md</a>.</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section class="section section-light roles-section" id="roles" aria-labelledby="roles-title">
+      <div class="wrap">
+        <header class="section-head">
+          <div class="plate-index"><span>ROLE FLUIDITY</span><span>ONE PAIR OF CONTEXTS</span></div>
+          <div class="section-head-copy">
+            <p class="eyebrow eyebrow-dark">Four jobs, one unchanged die</p>
+            <h2 id="roles-title">The contexts keep their identity.<br>Their <em>jobs</em> move.</h2>
+            <p class="section-lead">Each mode runs on the same 25 MHz RTL at commit <code>8f7c894</code>. The examples compose the two contexts differently through shared memory, then prove the behaviour in RTL tests and, where a timing contract makes sense, finite-trace certificates.</p>
+          </div>
+        </header>
+
+        <div class="role-grid">
+          <article class="role-card">
+            <div class="role-card-top">
+              <span class="role-index">01</span>
+              <div class="role-chips"><span class="ctx-badge ctx0">C0 UART</span><span class="ctx-arrow">⇄</span><span class="ctx-badge ctx1">C1 SPI</span></div>
+            </div>
+            <h3>Bridge</h3>
+            <p class="role-sub">UART ↔ SPI translator</p>
+            <p>Context 0 owns a UART peer on pins 0/8; context 1 owns an SPI mode-0 master on pins 9/10/11/1. Two 64-byte rings carry bytes in both directions, one writer per index, no locks.</p>
+            <ul class="fact-list">
+              <li><b>1 / 4 / 16 bytes</b> cross each way with both overflow counters zero</li>
+              <li><b>63 entries</b> per ring; a full ring drops the byte and counts it</li>
+              <li><b>Reset mid-frame</b> leaves no stale byte in the next transfer</li>
+            </ul>
+            <div class="role-foot"><code>programs/bridge_uart_spi.s</code><a href="https://github.com/ColonelToad/janus/blob/main/docs/role-fluid.md#bridge">Details ↗</a></div>
           </article>
 
-          <article class="mode-card wide">
-            <div class="mode-head">
-              <div class="mode-kicker"><span class="mode-letter">D</span> Supervisor / worker</div>
-              <div class="mode-file">programs/supervisor.s</div>
+          <article class="role-card">
+            <div class="role-card-top">
+              <span class="role-index">02</span>
+              <div class="role-chips"><span class="ctx-badge ctx0">C0 SHELL</span><span class="ctx-arrow">⇄</span><span class="ctx-badge ctx1">C1 DATA</span></div>
             </div>
-            <div class="mode-flow">
-              <span>Context 0 supervisor</span><span class="arrow">→</span><span>64 stalled polls</span><span class="arrow">→</span><span>BOOT_REQ</span><span class="arrow">→</span><span>UART image replacement</span>
-            </div>
-            <p class="mode-desc">
-              Context 0 services UART commands (<code>S</code>, <code>P</code>), watches a shared
-              heartbeat and runs a firmware watchdog. Context 1 advances the heartbeat. If it
-              stalls, the supervisor hands back to the bootloader, which accepts a replacement
-              image over the same UART pins and starts it without an external reset.
-            </p>
+            <h3>Workbench</h3>
+            <p class="role-sub">Command plane + timing-critical data plane</p>
+            <p>Context 0 reads line-oriented UART commands and publishes requests through a mailbox. Context 1 runs SPI transfers and pin capture on exact cycle waits.</p>
             <ul class="fact-list">
-              <li>The supervisor counts 64 unchanged-heartbeat polls, each with a 64-cycle timeout, before writing <code>0x4A4E5553</code> to <code>BOOT_REQ</code>.</li>
-              <li>Measured pause-reply-to-loader-handoff latency: <strong>6,571 cycles</strong> (about 263 µs at 25 MHz).</li>
-              <li>This replaces the <strong>whole image</strong>, both contexts. The watchdog is firmware in context 0, not a hardware block; the demo test preloads the image in its run state for speed.</li>
+              <li><b>10-cycle stride</b> — 2.5 Msps at 25 MHz; 256-word buffer spans 102.4 µs</li>
+              <li><b><code>PING</code>, <code>SPI.W</code>, <code>CAP</code></b> commands verified against pin-level agents</li>
+              <li><b>Certificate:</b> 8 context-1 capture stores at cycles 13,351…13,421</li>
             </ul>
-            <p class="mode-note">
-              Evidence: <code>test/test_supervisor.py</code>; ordinary reset-to-boot and firmware
-              re-entry are covered separately in <code>test/test_boot.py</code>.
-            </p>
+            <div class="role-foot"><code>programs/workbench.s</code><a href="https://github.com/ColonelToad/janus/blob/main/docs/role-fluid.md#workbench">Details ↗</a></div>
+          </article>
+
+          <article class="role-card role-card-feature">
+            <div class="role-card-top">
+              <span class="role-index">03</span>
+              <div class="role-chips"><span class="ctx-badge ctx0">C0 ↦ DATA</span><span class="ctx-arrow">⇄</span><span class="ctx-badge ctx1">C1 ↦ SHELL</span></div>
+            </div>
+            <h3>Live role handoff</h3>
+            <p class="role-sub">Swap shell and data roles mid-capture, then swap back</p>
+            <p>Both contexts contain the same shell and data-role code. A <code>CAPM 8</code> command captures four samples in context 1, hands off mid-capture, and stores four more in context 0. No reset, no reflash, no new image — only firmware roles change.</p>
+            <ul class="fact-list">
+              <li><b>Exact offsets</b> <code>[0, 10, 20, 30, 41, 51, 61, 71]</code></li>
+              <li><b>Issuing contexts</b> <code>[1, 1, 1, 1, 0, 0, 0, 0]</code>; second <code>CAPM</code> reverses them</li>
+              <li><b>+1 cycle parity step</b> at the handoff because <code>S+40</code> belongs to the old data context</li>
+            </ul>
+            <div class="role-foot"><code>programs/role_handoff.s</code><a class="text-link strong" href="#handoff">Replay the trace ↓</a></div>
+          </article>
+
+          <article class="role-card">
+            <div class="role-card-top">
+              <span class="role-index">04</span>
+              <div class="role-chips"><span class="ctx-badge ctx0">C0 WATCHDOG</span><span class="ctx-arrow">→</span><span class="ctx-badge ctx1">C1 HEARTBEAT</span></div>
+            </div>
+            <h3>Supervisor</h3>
+            <p class="role-sub">Watchdog + whole-image replacement</p>
+            <p>Context 0 serves UART commands, polls a shared heartbeat and runs a firmware watchdog. Context 1 increments the heartbeat. When the worker stalls, context 0 writes <code>BOOT_REQ</code> and hands back to the bootloader for a new image.</p>
+            <ul class="fact-list">
+              <li><b>64 unchanged polls</b>, 64-cycle timeout each, before <code>BOOT_REQ</code></li>
+              <li><b>6,571 cycles</b> (~263 µs) from pause reply to loader handoff, below 10,000</li>
+              <li><b>Whole-image replacement</b> over UART; no external reset, board stays powered</li>
+            </ul>
+            <p class="card-limit"><strong>Scope:</strong> the watchdog is firmware in context 0 watching context 1. This replaces both contexts via the bootloader, not isolated per-context replacement, and the demo preloads the image in <code>S_RUN</code>.</p>
+            <div class="role-foot"><code>programs/supervisor.s</code><a href="https://github.com/ColonelToad/janus/blob/main/docs/role-fluid.md#supervisor">Details ↗</a></div>
           </article>
         </div>
       </div>
     </section>
 
-    <section class="section" id="certificates">
+    <section class="section handoff-section" id="handoff" aria-labelledby="handoff-title">
       <div class="wrap">
-        <div class="section-head">
-          <span class="section-index">04 / Certificates</span>
-          <div>
-            <h2 class="section-title">Timing claims that ship with a witness.</h2>
-            <p class="lede">
-              Five timing specs pair a declarative contract with a finite ISS execution trace.
-              An independent checker re-evaluates the contract without running the simulator.
-            </p>
+        <header class="section-head section-head-dark">
+          <div class="plate-index"><span>PLATE 02</span><span>LIVE ROLE HANDOFF</span></div>
+          <div class="section-head-copy">
+            <p class="eyebrow">THE WOW MOMENT · REAL CAPM 8 TRACE</p>
+            <h2 id="handoff-title">Two lanes. One capture.<br>A role swap you can <em>step through</em>.</h2>
+            <p class="section-lead">This is not a concept animation. It replays the eight data-memory stores recorded in the <code>role_handoff_capture</code> certificate and asserted on the RTL write port: first context 1 captures four samples, then context 0 takes over mid-capture. Context colors stay fixed to hardware identity; only the role labels move.</p>
+          </div>
+        </header>
+
+        <div class="instrument" id="handoff-instrument" data-pass="1" data-step="7" data-tamper="none">
+          <div class="instrument-bar">
+            <div class="instrument-title">
+              <span class="live-mark" aria-hidden="true"></span>
+              <div><strong>HANDOFF REPLAY</strong><small>role_handoff_capture · janus-certificate/v4</small></div>
+            </div>
+            <div class="pass-switch" role="group" aria-label="Choose CAPM pass">
+              <button class="seg is-active" id="btn-capm1" type="button" aria-pressed="true">CAPM 8 <span>first swap</span></button>
+              <button class="seg" id="btn-capm2" type="button" aria-pressed="false">CAPM 8 again <span>swap back</span></button>
+            </div>
+          </div>
+
+          <div class="instrument-banner">
+            <span class="banner-tag">ISS WITNESS + RTL MONITOR</span>
+            <p id="handoff-status" role="status" aria-live="polite">First CAPM 8 complete: context 1 stored samples 0–3, context 0 stored samples 4–7, and the shell role moved to context 1.</p>
+          </div>
+
+          <div class="transport" aria-label="Replay controls">
+            <div class="transport-buttons">
+              <button class="ctrl" id="btn-reset" type="button" aria-label="Reset trace to before the first store">↺ <span>Reset</span></button>
+              <button class="ctrl" id="btn-prev" type="button">← <span>Prev</span></button>
+              <button class="ctrl ctrl-play" id="btn-play" type="button" aria-pressed="false">▶ <span>Play</span></button>
+              <button class="ctrl" id="btn-next" type="button"><span>Next</span> →</button>
+            </div>
+            <label class="scrubber" for="handoff-range">
+              <span class="scrubber-label">Store <output id="slider-out" for="handoff-range">7</output> of 7</span>
+              <input type="range" id="handoff-range" min="-1" max="7" step="1" value="7" aria-label="Replay position by capture store">
+            </label>
+          </div>
+
+          <div class="instrument-grid">
+            <div class="scope" aria-label="Handoff cycle ruler and context lanes">
+              <div class="scope-head">
+                <span>TRACE SCOPE · OFFSET FROM FIRST STORE</span>
+                <span>1 cycle = 40 ns</span>
+              </div>
+              <p class="mobile-scroll-hint">Swipe the trace horizontally to see all eight stores ↔</p>
+              <div class="trace-scroll">
+                <div class="trace-board">
+                  <div class="trace-row ruler-row">
+                    <div class="trace-label">
+                      <span class="trace-label-kicker">RULER</span>
+                      <small>cycles after S0</small>
+                    </div>
+                    <div class="trace-track ruler-track" aria-hidden="true">
+                      <span class="ruler-tick" style="--frac:0"><b>0</b></span>
+                      <span class="ruler-tick" style="--frac:0.140845"><b>+10</b></span>
+                      <span class="ruler-tick" style="--frac:0.281690"><b>+20</b></span>
+                      <span class="ruler-tick" style="--frac:0.422535"><b>+30</b></span>
+                      <span class="ruler-tick tick-accent" style="--frac:0.577465"><b>+41</b></span>
+                      <span class="ruler-tick" style="--frac:0.718310"><b>+51</b></span>
+                      <span class="ruler-tick" style="--frac:0.859155"><b>+61</b></span>
+                      <span class="ruler-tick" style="--frac:1"><b>+71</b></span>
+                      <span class="parity-callout" style="--frac:0.5">+40 belongs to old data context → <b>+1 parity step</b></span>
+                      <span class="ruler-base"></span>
+                    </div>
+                  </div>
+
+                  <div class="trace-row lane-row">
+                    <div class="trace-label lane-label lane-label-c1">
+                      <span class="ctx-badge ctx1">C1</span>
+                      <strong id="lane-c1-role">UART shell</strong>
+                      <small>Context 1 · odd cycles</small>
+                    </div>
+                    <div class="trace-track lane-track lane-c1" data-lane="1">
+                      <span class="lane-rail" aria-hidden="true"></span>
+                      <span class="handoff-line" aria-hidden="true"></span>
+                      <button class="store-marker is-ctx1" data-store="0" style="--frac:0" type="button" aria-label="Store S0, offset 0 cycles, context 1, address 0x100, value 5">
+                        <span class="store-value">05</span><span class="store-tag">S0</span>
+                      </button>
+                      <button class="store-marker is-ctx1" data-store="1" style="--frac:0.140845" type="button" aria-label="Store S1, offset 10 cycles, context 1, address 0x104, value 5">
+                        <span class="store-value">05</span><span class="store-tag">S1</span>
+                      </button>
+                      <button class="store-marker is-ctx1" data-store="2" style="--frac:0.281690" type="button" aria-label="Store S2, offset 20 cycles, context 1, address 0x108, value 1">
+                        <span class="store-value">01</span><span class="store-tag">S2</span>
+                      </button>
+                      <button class="store-marker is-ctx1" data-store="3" style="--frac:0.422535" type="button" aria-label="Store S3, offset 30 cycles, context 1, address 0x10C, value 1">
+                        <span class="store-value">01</span><span class="store-tag">S3</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  <div class="trace-row lane-row">
+                    <div class="trace-label lane-label lane-label-c0">
+                      <span class="ctx-badge ctx0">C0</span>
+                      <strong id="lane-c0-role">Capture data</strong>
+                      <small>Context 0 · even cycles</small>
+                    </div>
+                    <div class="trace-track lane-track lane-c0" data-lane="0">
+                      <span class="lane-rail" aria-hidden="true"></span>
+                      <span class="handoff-line" aria-hidden="true"></span>
+                      <button class="store-marker is-ctx0" data-store="4" style="--frac:0.577465" type="button" aria-label="Store S4, offset 41 cycles, context 0, address 0x110, value 5">
+                        <span class="store-value">05</span><span class="store-tag">S4</span>
+                      </button>
+                      <button class="store-marker is-ctx0" data-store="5" style="--frac:0.718310" type="button" aria-label="Store S5, offset 51 cycles, context 0, address 0x114, value 5">
+                        <span class="store-value">05</span><span class="store-tag">S5</span>
+                      </button>
+                      <button class="store-marker is-ctx0" data-store="6" style="--frac:0.859155" type="button" aria-label="Store S6, offset 61 cycles, context 0, address 0x118, value 1">
+                        <span class="store-value">01</span><span class="store-tag">S6</span>
+                      </button>
+                      <button class="store-marker is-ctx0" data-store="7" style="--frac:1" type="button" aria-label="Store S7, offset 71 cycles, context 0, address 0x11C, value 1">
+                        <span class="store-value">01</span><span class="store-tag">S7</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div class="scope-legend">
+                <span><i class="legend-dot ctx1"></i>Context 1 (odd issue slots)</span>
+                <span><i class="legend-dot ctx0"></i>Context 0 (even issue slots)</span>
+                <span><i class="legend-line"></i>Handoff boundary at +41</span>
+              </div>
+              <div class="scope-notes">
+                <div>
+                  <span class="note-kicker">WHY +1?</span>
+                  <p>The nominal next store would be at offset +40, but that cycle is an odd slot still owned by the old data context. The new data context stores one cycle later at +41, then resumes the 10-cycle stride.</p>
+                </div>
+                <div>
+                  <span class="note-kicker">FIXED CONTEXT COLOURS</span>
+                  <p>Cobalt is always Context 1 (odd cycles); vermilion is always Context 0 (even cycles). At the handoff only the role labels swap — the hardware lanes and colours stay fixed.</p>
+                </div>
+                <div>
+                  <span class="note-kicker">CERTIFICATE VS RTL</span>
+                  <p>First-pass cycles and values come from the ISS witness in the v4 certificate. The RTL write-port monitor separately asserts addresses, values, issuing contexts and offsets.</p>
+                </div>
+                <div>
+                  <span class="note-kicker">WHAT THE CHECKER BINDS</span>
+                  <p><code>contract_sha256</code> covers the contexts and explicit offsets; <code>scenario_sha256</code> covers inputs and horizon; optional <code>--source</code> binds the image digest.</p>
+                </div>
+              </div>
+              <div class="slot-diagram" aria-label="Issue slots around the handoff, expressed as offsets from the first store">
+                <div class="slot-diagram-head"><span>ISSUE SLOTS AROUND THE HANDOFF</span><span>offset parity from S0</span></div>
+                <div class="slot-cells">
+                  <span class="slot-cell"><b>+39</b><i class="slot-c0">C0</i></span>
+                  <span class="slot-cell slot-denied"><b>+40</b><i class="slot-c1">C1</i><em>old data slot</em></span>
+                  <span class="slot-cell slot-store"><b>+41</b><i class="slot-c0">C0</i><em>new store</em></span>
+                  <span class="slot-cell"><b>+42</b><i class="slot-c1">C1</i></span>
+                  <span class="slot-cell"><b>+43</b><i class="slot-c0">C0</i></span>
+                </div>
+              </div>
+            </div>
+
+            <aside class="inspector" aria-label="Handoff trace inspector and certificate tamper test">
+              <div class="module who-module">
+                <div class="module-head"><span>HARDWARE CONTEXT ID</span><span class="mini-tag">WHO</span></div>
+                <div class="who-flow">
+                  <div><span>Before pass</span><strong id="who-before">I 0</strong></div>
+                  <span class="who-arrow" aria-hidden="true">→</span>
+                  <div class="who-now-box"><span>WHO now</span><strong id="who-now">I 1</strong></div>
+                </div>
+                <p id="who-note" class="module-note">After the first swap, context 1 owns the UART shell. <code>WHO</code> reads the shell context's hardware <code>IO_CTX_ID</code>.</p>
+              </div>
+
+              <div class="module store-module">
+                <div class="module-head"><span>STORE INSPECTOR</span><span class="mini-tag" id="store-index">S7</span></div>
+                <dl class="readout-grid">
+                  <div><dt>Cycle</dt><dd id="store-cycle">16,000</dd></div>
+                  <div><dt>Offset</dt><dd id="store-offset">+71</dd></div>
+                  <div><dt>Context</dt><dd id="store-context">0 · even slot</dd></div>
+                  <div><dt>Address</dt><dd id="store-address">0x11C</dd></div>
+                  <div><dt>Value</dt><dd id="store-value">0x01</dd></div>
+                  <div><dt>PC</dt><dd id="store-pc">156</dd></div>
+                </dl>
+                <p class="module-note" id="store-note">Last store of the first CAPM 8: the old shell, now the data context, finishes sample 7 at offset +71.</p>
+              </div>
+
+              <div class="module tamper-module">
+                <div class="module-head"><span>BREAK THE CERTIFICATE</span><span class="mini-tag warn">TAMPER</span></div>
+                <div class="tamper-options" role="group" aria-label="Certificate tamper mode">
+                  <label><input type="radio" name="tamper" value="none" checked><span>Valid</span></label>
+                  <label><input type="radio" name="tamper" value="context"><span>Contexts[4] → 1</span></label>
+                  <label><input type="radio" name="tamper" value="offset"><span>Offsets[4] → 40</span></label>
+                  <label><input type="radio" name="tamper" value="issuer"><span>Store 0x110 → ctx 1</span></label>
+                </div>
+                <div class="verdict" id="verdict" data-state="pass" role="status" aria-live="polite">
+                  <span class="verdict-icon" id="verdict-icon" aria-hidden="true">✓</span>
+                  <div>
+                    <strong id="verdict-title">VERIFIED PASS</strong>
+                    <p id="verdict-message">Contract digest, scenario, per-store contexts/offsets and checks all agree. Minimum slack: 0 cycles.</p>
+                  </div>
+                </div>
+                <p class="hash-line" id="cert-hash">contract <code>85e686f2…d233e</code> · scenario <code>b2c4a96f…5195a</code></p>
+                <p class="module-note">The tamper cases mirror <code>test_role_handoff_certificate_<wbr>tampering_is_rejected</code>; this page replays the documented rejection rules, it does not run Python in your browser.</p>
+              </div>
+            </aside>
+          </div>
+
+          <div class="instrument-foot">
+            <div><span class="foot-num">16,100</span><small>simulated cycles · not halted</small></div>
+            <div><span class="foot-num">55</span><small>explicit input transitions</small></div>
+            <div><span class="foot-num">0</span><small>tolerance · minimum slack 0</small></div>
+            <div><span class="foot-num">8</span><small>stores at 0x100…0x11C</small></div>
+            <div class="foot-note"><strong>Second pass:</strong> <code>CAPM 8</code> again is asserted in <code>test_role_handoff.py</code> with contexts <code>[0,0,0,0,1,1,1,1]</code>, the same offsets/addresses, and final <code>WHO</code> = <code>I 0</code>. Its cycle stamps and raw sample values are not fixed by the v4 certificate, so they are shown as not asserted.</div>
           </div>
         </div>
 
-        <div class="cert-flow">
-          <div class="cert-step">
-            <span class="eyebrow">1 · Contract</span>
-            <h3>Declarative timing rules</h3>
-            <p>YAML constraints for grids, periods, pulse widths, offsets and ordered data-memory store cadence.</p>
+        <noscript>
+          <figure class="static-fallback">
+            <img src="assets/handoff-cadence.svg" width="1000" height="286" alt="Static CAPM 8 cadence plate showing eight stores along a cycle ruler: four blue context 1 stores at offsets 0 to 30, then four orange context 0 stores at offsets 41 to 71 with a +1 parity step.">
+            <figcaption>The static plate is shown because JavaScript is disabled. The accessible table below carries the same witness data.</figcaption>
+          </figure>
+        </noscript>
+
+        <details class="trace-table" open>
+          <summary>Accessible witness table — both CAPM passes</summary>
+          <div class="table-scroll">
+            <table>
+              <caption>CAPM 8 store records. First pass from the <code>janus-certificate/v4</code> ISS witness; second pass from the RTL write-port monitor in <code>test/test_role_handoff.py</code>. “Not asserted” means the test does not fix that value.</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Store</th>
+                  <th scope="col">Address</th>
+                  <th scope="col">Offset</th>
+                  <th scope="col">First pass ctx</th>
+                  <th scope="col">First pass cycle</th>
+                  <th scope="col">First pass value</th>
+                  <th scope="col">Second pass ctx</th>
+                  <th scope="col">Second pass offset</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><th scope="row">S0</th><td>0x100</td><td>+0</td><td>1</td><td>15,929</td><td>0x05</td><td>0</td><td>+0</td></tr>
+                <tr><th scope="row">S1</th><td>0x104</td><td>+10</td><td>1</td><td>15,939</td><td>0x05</td><td>0</td><td>+10</td></tr>
+                <tr><th scope="row">S2</th><td>0x108</td><td>+20</td><td>1</td><td>15,949</td><td>0x01</td><td>0</td><td>+20</td></tr>
+                <tr><th scope="row">S3</th><td>0x10C</td><td>+30</td><td>1</td><td>15,959</td><td>0x01</td><td>0</td><td>+30</td></tr>
+                <tr><th scope="row">S4</th><td>0x110</td><td>+41</td><td>0</td><td>15,970</td><td>0x05</td><td>1</td><td>+41</td></tr>
+                <tr><th scope="row">S5</th><td>0x114</td><td>+51</td><td>0</td><td>15,980</td><td>0x05</td><td>1</td><td>+51</td></tr>
+                <tr><th scope="row">S6</th><td>0x118</td><td>+61</td><td>0</td><td>15,990</td><td>0x01</td><td>1</td><td>+61</td></tr>
+                <tr><th scope="row">S7</th><td>0x11C</td><td>+71</td><td>0</td><td>16,000</td><td>0x01</td><td>1</td><td>+71</td></tr>
+              </tbody>
+            </table>
           </div>
-          <div class="cert-arrow" aria-hidden="true">→</div>
-          <div class="cert-step">
-            <span class="eyebrow">2 · Witness</span>
-            <h3>Finite execution record</h3>
-            <p>Image digests, simulated cycles, pin edges, issue trace, store records and the resolved finite scenario.</p>
+          <p class="table-note"><strong>Second-pass cycle/value:</strong> not asserted. <strong>PC:</strong> first pass uses PC 229 for context 1's stores and PC 156 for context 0's stores. <strong>WHO:</strong> initial <code>I 0</code> → after first CAPM <code>I 1</code> → after second CAPM <code>I 0</code>. A normal <code>CAP 4</code> between passes is owned wholly by context 0 with contexts <code>[0,0,0,0]</code> and offsets <code>[0,10,20,30]</code>.</p>
+        </details>
+      </div>
+    </section>
+
+    <section class="section section-light cert-section" id="certificate" aria-labelledby="cert-title">
+      <div class="wrap">
+        <header class="section-head plate-head">
+          <div class="plate-index"><span>PLATE 03</span><span>TIMING CERTIFICATES</span></div>
+          <div class="section-head-copy">
+            <p class="eyebrow eyebrow-dark">Contract → witness → checker</p>
+            <h2 id="cert-title">A timing claim should arrive<br>with something you can <em>check</em>.</h2>
+            <p class="section-lead">Each example emits a <code>janus-certificate/v4</code> JSON artifact with three parts: a declarative contract, an ISS witness, and a verifier that re-evaluates the contract against the witness. Stored pass verdicts are never trusted.</p>
           </div>
-          <div class="cert-arrow" aria-hidden="true">→</div>
-          <div class="cert-step">
-            <span class="eyebrow">3 · Checker</span>
-            <h3>Recompute and reject tamper</h3>
-            <p><code>janus timing --verify</code> recomputes checks, validates structure and digests, and never trusts stored verdicts.</p>
+        </header>
+
+        <div class="cert-pipeline" aria-label="Certificate pipeline">
+          <article class="pipeline-step">
+            <span class="step-no">01 / CONTRACT</span>
+            <h3>What must be true?</h3>
+            <p>YAML constraints embedded canonically in the certificate: <code>grid</code>, <code>period</code>, <code>pulse_width</code>, <code>offset</code>, <code>frame</code>, and <code>write_cadence</code> with optional per-store contexts and explicit offsets.</p>
+            <code class="mini-code">contract_sha256 · 85e686f2…d233e</code>
+          </article>
+          <span class="pipeline-arrow" aria-hidden="true">→</span>
+          <article class="pipeline-step">
+            <span class="step-no">02 / WITNESS</span>
+            <h3>What happened?</h3>
+            <p>Cycle-stamped pin edges, instruction issue trace, data-memory store records, image digest and the resolved finite scenario: entry points, cycle horizon and explicit input changes from the cycle-accurate ISS.</p>
+            <code class="mini-code">scenario_sha256 · b2c4a96f…5195a</code>
+          </article>
+          <span class="pipeline-arrow" aria-hidden="true">→</span>
+          <article class="pipeline-step">
+            <span class="step-no">03 / CHECKER</span>
+            <h3>Does the witness satisfy it?</h3>
+            <p><code>janus timing --verify</code> validates witness structure and scenario inputs, re-evaluates every constraint, checks store records against recorded store instructions, rejects edited checks/verdicts/slacks, and can bind to the assembled source digest.</p>
+            <code class="mini-code">--source programs/role_handoff.s</code>
+          </article>
+        </div>
+
+        <div class="scope-grid">
+          <div class="scope-box checked-box">
+            <h3><span class="scope-mark pass-mark" aria-hidden="true">✓</span> Checked by the verifier</h3>
+            <ul>
+              <li>Embedded contract digest, canonical shape and ISA version</li>
+              <li>Witness edge structure and resolved scenario/input structure</li>
+              <li>Data-memory store records against recorded store instructions</li>
+              <li>Every constraint recomputed from the witness; negative slack fails</li>
+              <li>Stored check results must match recomputation; source digest is optional</li>
+            </ul>
+          </div>
+          <div class="scope-box trusted-box">
+            <h3><span class="scope-mark warn-mark" aria-hidden="true">!</span> Not independently re-run</h3>
+            <ul>
+              <li>The checker does <strong>not</strong> rerun the ISS or firmware</li>
+              <li>It trusts the witness producer to have executed the scenario</li>
+              <li>It replays no scenario inputs and does not prove RTL equivalence</li>
+              <li>RTL links are separate cocotb monitors: pin-edge lockstep plus write-port monitors for workbench and handoff</li>
+            </ul>
           </div>
         </div>
 
-        <div class="table-wrap">
-          <table class="data-table">
+        <div class="callout-strip" role="note">
+          <span class="callout-label">SCOPE BOUNDARY</span>
+          <p><strong>Finite-trace evidence, not a formal proof.</strong> A passing certificate says the recorded witness satisfies the declared contract for that finite scenario and is self-consistent. It is not exhaustive verification, not silicon validation, and not evidence about unrecorded inputs.</p>
+        </div>
+
+        <div class="cert-table-wrap">
+          <div class="table-heading">
+            <h3>Five certificates, five finite claims</h3>
+            <a class="text-link" href="https://github.com/ColonelToad/janus/blob/main/docs/timing.md">Read the schema and scope ↗</a>
+          </div>
+          <div class="table-scroll">
+            <table class="cert-table">
+              <caption>All five timing specs check, generate and verify; tamper cases reject changed contract, scenario, store, context, offset, edge, witness, verdict or source.</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Program</th>
+                  <th scope="col">Claim</th>
+                  <th scope="col">Checks</th>
+                  <th scope="col">Simulated cycles</th>
+                  <th scope="col">Result</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <th scope="row">uart_tx.s</th>
+                  <td>218 cycles/bit (114,678 baud, −0.45% vs 115,200), 7 frames</td>
+                  <td>grid + frame</td>
+                  <td>15,283</td>
+                  <td><span class="status-pill pass-pill">PASS · slack 0</span></td>
+                </tr>
+                <tr>
+                  <th scope="row">spi_tx.s</th>
+                  <td>26 cycles/bit (961,538 Hz), high 12 / low 14, CS setup</td>
+                  <td>period, pulse widths, offset</td>
+                  <td>1,057</td>
+                  <td><span class="status-pill pass-pill">PASS · slack 0</span></td>
+                </tr>
+                <tr>
+                  <th scope="row">i2c_write.s</th>
+                  <td>62 cycles/bit (403,226 Hz), SCL high 30, START setup, 70-cycle byte boundary</td>
+                  <td>period + boundary, pulse width</td>
+                  <td>2,431</td>
+                  <td><span class="status-pill pass-pill">PASS · slack 0</span></td>
+                </tr>
+                <tr>
+                  <th scope="row">workbench.s</th>
+                  <td><code>CAP 8</code> scenario: 8 stores to <code>dmem[0x100+4*i]</code> every 10 cycles, context 1</td>
+                  <td>write_cadence</td>
+                  <td>13,600</td>
+                  <td><span class="status-pill pass-pill">PASS · slack 0</span></td>
+                </tr>
+                <tr class="row-highlight">
+                  <th scope="row">role_handoff.s</th>
+                  <td><code>CAPM 8</code>: 8 stores across a live swap; contexts <code>[1,1,1,1,0,0,0,0]</code>; offsets <code>[0,10,20,30,41,51,61,71]</code></td>
+                  <td>write_cadence with per-store contexts + offsets</td>
+                  <td>16,100</td>
+                  <td><span class="status-pill pass-pill">PASS · slack 0</span></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <pre class="code-block" aria-label="Certificate reproduction commands"><span class="code-comment"># check, generate and verify from the repository root</span>
+export PYTHONPATH=sw
+python -m janus timing programs/role_handoff.s --check
+python -m janus timing programs/role_handoff.s --format json -o /tmp/role_handoff.cert.json
+python -m janus timing --verify /tmp/role_handoff.cert.json --source programs/role_handoff.s --quiet</pre>
+      </div>
+    </section>
+
+    <section class="section protocol-section" id="protocols" aria-labelledby="protocol-title">
+      <div class="wrap">
+        <header class="section-head section-head-dark">
+          <div class="plate-index"><span>PLATES 04–06</span><span>PROTOCOL WAVEFORMS</span></div>
+          <div class="section-head-copy">
+            <p class="eyebrow">ACTUAL CERTIFICATE EDGES, NOT A MOCK-UP</p>
+            <h2 id="protocol-title">The pins, plotted from<br>the <em>witness</em>.</h2>
+            <p class="section-lead">Each plate is generated directly from the cycle-stamped signal edges in the certificate JSON. These are finite demonstrated behaviours — UART 8N1, SPI mode 0 and I²C 7-bit controller traffic — not a full conformance suite, and not a claim of what other firmwares might do.</p>
+          </div>
+        </header>
+
+        <div class="protocol-plates">
+          <figure class="protocol-plate" id="plate-uart">
+            <div class="plate-bar">
+              <span class="plate-kicker">PLATE 04 · UART 8N1 TX</span>
+              <span class="plate-meta">ISS WITNESS · 15,283 CYCLES</span>
+            </div>
+            <div class="wave-scroll">
+              <img src="assets/plate-uart.svg" width="1120" height="276" loading="lazy" alt="UART TX waveform from the uart_tx certificate: seven 10-bit frames spelling JANUS CR LF, with 218 cycles per bit and 2,180 cycles per frame.">
+            </div>
+            <figcaption>
+              <p><strong>Seven frames: <code>JANUS\r\n</code>.</strong> 218 cycles per bit at 25 MHz (8,720 ns), or 114,678 baud (−0.45% against 115,200). The witness records 51 raw TX edges across the 15,283-cycle horizon and checks both the bit grid and frame start/stop bits. UART RX echo is exercised separately in RTL tests.</p>
+              <div class="plate-foot"><code>PYTHONPATH=sw python -m janus timing programs/uart_tx.s --check</code><a href="https://github.com/ColonelToad/janus/blob/main/programs/uart_tx.timing.yaml">Spec ↗</a></div>
+            </figcaption>
+          </figure>
+
+          <figure class="protocol-plate" id="plate-spi">
+            <div class="plate-bar">
+              <span class="plate-kicker">PLATE 05 · SPI MODE 0</span>
+              <span class="plate-meta">ISS WITNESS · 1,057 CYCLES</span>
+            </div>
+            <div class="wave-scroll">
+              <img src="assets/plate-spi.svg" width="1120" height="316" loading="lazy" alt="SPI mode 0 waveform from the spi_tx certificate showing chip select, serial clock and MOSI for bytes A5 5A 00 FF with 26 cycles per bit, clock high 12 cycles and low 14 cycles.">
+            </div>
+            <figcaption>
+              <p><strong>Four MOSI bytes: <code>A5 5A 00 FF</code>.</strong> 26 cycles per bit (961,538 Hz), with SCLK high for 12 and low for 14 cycles, CS setup of 26 cycles, and checks on period, high/low pulse width and offset. This is a MOSI timing plate; MISO return and multi-byte transfers are covered by RTL tests, not this pin-timing certificate.</p>
+              <div class="plate-foot"><code>PYTHONPATH=sw python -m janus timing programs/spi_tx.s --check</code><a href="https://github.com/ColonelToad/janus/blob/main/programs/spi_tx.timing.yaml">Spec ↗</a></div>
+            </figcaption>
+          </figure>
+
+          <figure class="protocol-plate" id="plate-i2c">
+            <div class="plate-bar">
+              <span class="plate-kicker">PLATE 06 · I²C 7-BIT WRITE</span>
+              <span class="plate-meta">ISS WITNESS · 2,431 CYCLES</span>
+            </div>
+            <div class="wave-scroll">
+              <img src="assets/plate-i2c.svg" width="1120" height="302" loading="lazy" alt="I2C write waveform from the i2c_write certificate showing SCL and open-drain SDA for address byte A0, register 10, data A5 and 5A at 62 cycles per bit.">
+            </div>
+            <figcaption>
+              <p><strong>Write sequence <code>A0 10 A5 5A</code>.</strong> 62 cycles per bit (403,226 Hz), SCL high for 30 cycles, 70-cycle byte boundaries, 36-cycle START setup, and pulse-width checks. The firmware supports 7-bit controller read and write; this certificate exercises the write path, while read/write protocol behaviour is tested against a pin-level I²C agent in RTL tests.</p>
+              <div class="plate-foot"><code>PYTHONPATH=sw python -m janus timing programs/i2c_write.s --check</code><a href="https://github.com/ColonelToad/janus/blob/main/programs/i2c_write.timing.yaml">Spec ↗</a></div>
+            </figcaption>
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <section class="section section-light silicon-section" id="silicon" aria-labelledby="silicon-title">
+      <div class="wrap">
+        <header class="section-head plate-head">
+          <div class="plate-index"><span>PLATE 07</span><span>GDS · 8f7c894</span></div>
+          <div class="section-head-copy">
+            <p class="eyebrow eyebrow-dark">Hardened at 25 MHz on IHP SG13CMOS5L</p>
+            <h2 id="silicon-title">One small die.<br>Room for <em>four kinds of work</em>.</h2>
+            <p class="section-lead">The frozen RTL at commit <code>8f7c894</code> went through the sanctioned Tiny Tapeout <code>ttihp27a</code> flow: GDS build, 10-check precheck, one gate-level boot smoke test, static timing, and a public 3D layout viewer. No RTL, <code>info.yaml</code> or flow configuration has changed since.</p>
+          </div>
+        </header>
+
+        <div class="silicon-grid">
+          <figure class="silicon-main">
+            <div class="plate-bar">
+              <span class="plate-kicker">ROUTED GDS RENDER</span>
+              <span class="plate-meta">1.225 mm² DIE BBOX · 8×4 TILES</span>
+            </div>
+            <img src="assets/die-render-1800.jpg" width="1800" height="742" loading="lazy" alt="Full routed JANUS GDS render showing the wide rectangular die, two SRAM macro regions and surrounding standard-cell logic.">
+            <figcaption>Actual accepted-run render, not an artist's impression. The full GDS is 21.1 MB and stays attached to <a href="https://github.com/ColonelToad/janus/actions/runs/50667495627">workflow run 50667495627</a>; the preserved OAS is in this site.</figcaption>
+          </figure>
+
+          <div class="silicon-side">
+            <div class="metric-grid">
+              <div class="metric"><span>Target</span><strong>IHP SG13CMOS5L</strong><small>March 2027 shuttle</small></div>
+              <div class="metric"><span>Clock</span><strong>25 MHz</strong><small>40 ns period</small></div>
+              <div class="metric"><span>Area</span><strong>1.225 mm²</strong><small>1,724 × 711 µm</small></div>
+              <div class="metric"><span>Logic</span><strong>21,275 cells</strong><small>43.4% utilization</small></div>
+              <div class="metric"><span>Memory</span><strong>2 SRAM macros</strong><small>4 KB imem + 2 KB dmem</small></div>
+              <div class="metric"><span>Slow setup</span><strong>+9.11 ns</strong><small>0 violations</small></div>
+              <div class="metric"><span>Slow hold</span><strong>+0.64 ns</strong><small>0 violations</small></div>
+              <div class="metric"><span>Slow Fmax est.</span><strong>40.78 MHz</strong><small>not a target claim</small></div>
+            </div>
+            <div class="silicon-actions">
+              <a class="btn btn-dark" href="viewer/">Open 3D layout viewer <span aria-hidden="true">↗</span></a>
+              <a class="btn btn-outline-dark" href="tinytapeout.oas">Download OAS</a>
+              <a class="btn btn-outline-dark" href="https://github.com/ColonelToad/janus/blob/main/docs/evidence/gds-8f7c894.md">GDS evidence ↗</a>
+            </div>
+          </div>
+        </div>
+
+        <div class="detail-pair">
+          <figure class="detail-card">
+            <img src="assets/die-sram-detail.jpg" width="540" height="472" loading="lazy" alt="Detail crop of the JANUS GDS render around the two SRAM macros and adjacent routing.">
+            <figcaption><strong>Macro-scale:</strong> two IHP SRAM macros sit inside the standard-cell sea. Instruction and data memories remain separate, shared by both contexts.</figcaption>
+          </figure>
+          <figure class="detail-card">
+            <img src="assets/die-logic-detail.jpg" width="1240" height="520" loading="lazy" alt="Detail crop of the JANUS GDS render showing placed standard-cell logic and interconnect above the memory macros.">
+            <figcaption><strong>Standard-cell detail:</strong> 21,275 placed cells, 304,329 µm² cell area, 43.4% overall placed utilization. Actual routed layout from run 50667495627.</figcaption>
+          </figure>
+        </div>
+
+        <div class="scope-grid silicon-scope">
+          <div class="scope-box checked-box">
+            <h3><span class="scope-mark pass-mark" aria-hidden="true">✓</span> Accepted flow evidence</h3>
+            <ul>
+              <li>All four jobs succeeded: <code>gds</code>, <code>precheck</code>, <code>gl_test</code>, <code>viewer</code></li>
+              <li>Precheck <strong>10/10</strong>: DRC, pin/boundary/layer/cell/analog checks, syntax</li>
+              <li>Gate-level boot smoke <strong>1 passed</strong> on the hardened netlist</li>
+              <li>Routed DRC / antenna / LVS errors <strong>0 / 0 / 0</strong></li>
+              <li>Slow-corner setup/hold WNS <strong>+9.11 / +0.64 ns</strong>, 0 violations</li>
+            </ul>
+          </div>
+          <div class="scope-box trusted-box">
+            <h3><span class="scope-mark warn-mark" aria-hidden="true">!</span> Scope and disclosed limits</h3>
+            <ul>
+              <li><strong>Not fabricated.</strong> No silicon or FPGA validation is claimed; evidence is RTL simulation, gate-level smoke and hosted GDS/precheck.</li>
+              <li><strong>25 MHz, not 60 MHz.</strong> A 50 MHz attempt missed slow-corner setup; closing it would need a decode pipeline and ISS update, deliberately left out.</li>
+              <li><strong>Sanctioned-flow sign-off only.</strong> STA still reports 92 max-slew, 8 max-cap and 2 max-fanout violation counts across corners; no independent custom sign-off is claimed.</li>
+              <li><strong>Power reporting disclosure:</strong> <code>RUN_IRDROP_REPORT=0</code>; no IR-drop claim is made.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section section-light evidence-section" id="evidence" aria-labelledby="evidence-title">
+      <div class="wrap">
+        <header class="section-head plate-head">
+          <div class="plate-index"><span>PLATE 08</span><span>EVIDENCE LEDGER</span></div>
+          <div class="section-head-copy">
+            <p class="eyebrow eyebrow-dark">Claim → artifact → reproduce</p>
+            <h2 id="evidence-title">What passes, what it proves,<br>and what is <em>out of scope</em>.</h2>
+            <p class="section-lead">The project is a solo build with an open-source trail. Every headline number below links to a reproducible check, a workflow run, a document or a certificate spec. Limits sit next to the claims, not at the bottom of a brochure.</p>
+          </div>
+        </header>
+
+        <div class="table-scroll">
+          <table class="ledger-table">
+            <caption>Evidence ledger for the frozen RTL at commit <code>8f7c894</code>.</caption>
             <thead>
-              <tr>
-                <th scope="col">Program</th>
-                <th scope="col">Contract checked</th>
-                <th scope="col">Simulated cycles</th>
-                <th scope="col">Result</th>
-              </tr>
+              <tr><th scope="col">Layer</th><th scope="col">What it checks</th><th scope="col">Artifact / reproduce</th><th scope="col">Status</th></tr>
             </thead>
             <tbody>
               <tr>
-                <td><code>uart_tx.s</code></td>
-                <td>218 cycles/bit UART frame: bit grid and frame boundaries</td>
-                <td class="num">15,283</td>
-                <td><span class="pass">PASS · slack 0</span></td>
+                <th scope="row">Toolchain tests</th>
+                <td>Assembler, ISA generation, ISS semantics, waits, timing checks, scenario/cadence, per-store contexts/offsets and certificate tamper cases</td>
+                <td><code>python -m pytest sw/tests -q</code><br><a href="https://github.com/ColonelToad/janus/actions/runs/51843743350">CI 51843743350</a></td>
+                <td><span class="status-pill pass-pill">74 passed</span></td>
               </tr>
               <tr>
-                <td><code>spi_tx.s</code></td>
-                <td>26 cycles/bit, high 12 / low 14, CS setup and offsets</td>
-                <td class="num">1,057</td>
-                <td><span class="pass">PASS · slack 0</span></td>
+                <th scope="row">RTL cocotb</th>
+                <td>6 core, 6 bootloader, 12 protocol/lockstep/certificate-RTL, 9 role-fluid tests on top-level pins</td>
+                <td><code>( cd test &amp;&amp; make WAVES=0 )</code></td>
+                <td><span class="status-pill pass-pill">33 / 33</span></td>
               </tr>
               <tr>
-                <td><code>i2c_write.s</code></td>
-                <td>62 cycles/bit, SCL pulse width and START setup</td>
-                <td class="num">2,431</td>
-                <td><span class="pass">PASS · slack 0</span></td>
+                <th scope="row">Timing certificates</th>
+                <td>5 specs checked, generated and verified; changed scenario/store/context/offset/edge/witness/verdict/contract/source rejected</td>
+                <td><code>python -m janus timing ... --check</code> · <a href="https://github.com/ColonelToad/janus/blob/main/docs/timing.md">docs/timing.md</a></td>
+                <td><span class="status-pill pass-pill">5 / 5 verified</span></td>
               </tr>
               <tr>
-                <td><code>workbench.s</code></td>
-                <td><code>CAP 8</code>: 8 stores to <code>dmem</code> every 10 cycles, context 1</td>
-                <td class="num">13,600</td>
-                <td><span class="pass">PASS · slack 0</span></td>
+                <th scope="row">Gate-level</th>
+                <td>Hardened netlist resets, loads a smoke image over UART, acknowledges <code>K</code>, drives expected pins</td>
+                <td><code>test/test_gl.py::test_gate_level_boot_pins</code> · run 50667495627</td>
+                <td><span class="status-pill pass-pill">1 passed</span></td>
               </tr>
               <tr>
-                <td><code>role_handoff.s</code></td>
-                <td><code>CAPM 8</code>: per-store contexts <code>[1,1,1,1,0,0,0,0]</code> and offsets <code>[0,10,20,30,41,51,61,71]</code></td>
-                <td class="num">16,100</td>
-                <td><span class="pass">PASS · slack 0</span></td>
+                <th scope="row">GDS / precheck</th>
+                <td>Sanctioned <code>ttihp27a</code> flow, 10 hosted checks, routed DRC/antenna/LVS, public viewer</td>
+                <td><a href="https://github.com/ColonelToad/janus/actions/runs/50667495627">Run 50667495627</a> · <a href="https://github.com/ColonelToad/janus/blob/main/docs/evidence/gds-8f7c894.md">Evidence + checksums</a></td>
+                <td><span class="status-pill pass-pill">4/4 jobs · 10/10</span></td>
+              </tr>
+              <tr>
+                <th scope="row">Static timing</th>
+                <td>Slow-corner setup/hold WNS, typical/fast corners, Fmax estimate; residual max-slew/cap/fanout counts disclosed</td>
+                <td><a href="https://github.com/ColonelToad/janus/blob/main/docs/evidence/SHA256SUMS">Artifact checksums</a> · run 50667495627</td>
+                <td><span class="status-pill pass-pill">+9.11 / +0.64 ns</span></td>
               </tr>
             </tbody>
           </table>
         </div>
 
-        <div class="scope-grid">
-          <div class="scope-card">
-            <h3>What <code>--verify</code> checks</h3>
-            <ul>
-              <li>Tag, ISA version, lowercase SHA-256 image digest and canonical embedded contract.</li>
-              <li>Every constraint against the witness edges, issue trace and store records; stored checks and verdicts are recomputed.</li>
-              <li>Scenario structure, input transitions, store-to-instruction match, per-store context and offset rules.</li>
-              <li>Optional binding to the assembled source image; changed verdicts, slacks, edges, contexts or offsets are rejected.</li>
+        <div class="evidence-grid">
+          <div class="limits-card">
+            <div class="plate-bar">
+              <span class="plate-kicker">WHAT IS NOT CLAIMED</span>
+              <span class="plate-meta">READ BEFORE QUOTING</span>
+            </div>
+            <ul class="limits-list">
+              <li><strong>No silicon or FPGA validation.</strong> The die has not been fabricated; evidence is RTL simulation, one gate-level boot smoke test and hosted GDS/precheck.</li>
+              <li><strong>25 MHz, not 60 MHz.</strong> The 50 MHz attempt failed slow-corner setup; no 60 MHz timing is claimed.</li>
+              <li><strong>Live handoff is firmware role swap.</strong> Both contexts run the same loaded image; <code>CAPM</code> swaps which context owns shell and data roles. It is not hardware context reconfiguration, context reset or per-context image loading.</li>
+              <li><strong>Second CAPM values are not fixed.</strong> The RTL test asserts contexts <code>[0,0,0,0,1,1,1,1]</code>, identical offsets/addresses and final <code>WHO</code> = <code>I 0</code>; raw sample values and cycle stamps for that pass are not fixed in the v4 certificate.</li>
+              <li><strong>Supervisor replaces both contexts.</strong> Watchdog is firmware in context 0 watching context 1; <code>BOOT_REQ</code> triggers whole-image replacement via the bootloader, not isolated per-context replacement. The demo test preloads its image and starts the loader in <code>S_RUN</code>; ordinary boot paths are covered separately.</li>
+              <li><strong>Finite protocol coverage.</strong> Only UART 8N1 TX/echo, SPI mode 0 and I²C 7-bit controller read/write are demonstrated. Timing certificates are finite-trace evidence, not formal proofs; the checker trusts the witness producer and does not rerun the ISS, replay inputs or prove RTL equivalence.</li>
+              <li><strong>Sanctioned-flow sign-off only.</strong> Residual STA warnings remain; <code>RUN_IRDROP_REPORT=0</code>; no independent custom sign-off is claimed.</li>
+              <li><strong>This site is static evidence.</strong> The handoff replay and tamper tests are deterministic browser demonstrations of documented certificate data and rejection rules; no live hardware or simulator is running here.</li>
             </ul>
           </div>
-          <div class="scope-card scope-warn">
-            <h3>What it does not claim</h3>
-            <ul>
-              <li>It is <strong>finite-trace evidence</strong> for one declared scenario, not a formal proof or full protocol conformance.</li>
-              <li>The checker does not rerun the ISS or replay inputs; it trusts the witness producer's execution while validating consistency.</li>
-              <li>It does not prove RTL equivalence. Separate cocotb tests match certificate pin edges and write-port cadence to the RTL.</li>
-            </ul>
-          </div>
-        </div>
 
-        <div class="code-band">
-          <div class="code-band-head">
-            <span>Reproduce · Python 3.11+</span>
-            <span>docs/timing.md</span>
-          </div>
-<pre><code><span class="c"># Re-check every spec and verify the generated certificates</span>
-export PYTHONPATH=sw
-python -m janus timing programs/uart_tx.s --check
-python -m janus timing programs/uart_tx.s --format json -o /tmp/uart.cert.json
-python -m janus timing --verify /tmp/uart.cert.json --source programs/uart_tx.s --quiet
-python -m janus timing programs/workbench.s --check
-python -m janus timing programs/role_handoff.s --check</code></pre>
-        </div>
-      </div>
-    </section>
-
-    <section class="section" id="gds">
-      <div class="wrap">
-        <div class="section-head">
-          <span class="section-index">05 / Hardened GDS</span>
-          <div>
-            <h2 class="section-title">A real layout, frozen at <code>8f7c894</code>.</h2>
-            <p class="lede">
-              The accepted Tiny Tapeout run hardened the design at 25 MHz, passed all 10 hosted
-              prechecks and booted a smoke image on the gate-level netlist.
-            </p>
-          </div>
-        </div>
-
-        <figure class="die-figure">
-          <div class="die-frame">
-            <img
-              src="assets/die-render-1800.jpg"
-              srcset="assets/die-render-1000.jpg 1000w, assets/die-render-1800.jpg 1800w"
-              sizes="(max-width: 1020px) 92vw, 1100px"
-              width="1800"
-              height="742"
-              alt="Top-down render of the hardened JANUS die: two large IHP SRAM macros in the lower-left corner and a wide field of placed standard-cell logic across the upper and right regions."
-              decoding="async">
-          </div>
-          <figcaption>
-            Hardened layout rendered from the accepted GDS: two IHP single-port SRAM macros
-            bottom-left and 21,275 standard cells fanned out across the remaining area. Web
-            render derived from the <code>gds_render</code> artifact of
-            <a href="https://github.com/ColonelToad/janus/actions/runs/50667495627">run 50667495627</a>.
-          </figcaption>
-        </figure>
-
-        <div class="gds-grid">
-          <div class="table-wrap">
-            <table class="data-table metrics-table">
-              <thead>
-                <tr><th scope="col">Metric</th><th scope="col">Result</th></tr>
-              </thead>
-              <tbody>
-                <tr><td>Flow</td><td>Tiny Tapeout <code>ttihp27a</code> · LibreLane 3.1.0rc1 · <code>ihp-sg13cmos5l</code></td></tr>
-                <tr><td>Die bbox</td><td>1724.16 × 710.64 µm = <strong>1.225 mm²</strong> (8×4-tile allocation ≈1.0 mm²)</td></tr>
-                <tr><td>SRAM macros</td><td>2 · 1024×32 instruction + 512×32 data</td></tr>
-                <tr><td>Placed cells</td><td>21,275 standard cells; 43.4% placed utilization</td></tr>
-                <tr><td>Slow setup WNS</td><td><strong>+9.11 ns</strong>, 0 setup violations</td></tr>
-                <tr><td>Slow hold WNS</td><td>+0.64 ns, 0 hold violations</td></tr>
-                <tr><td>Slow Fmax estimate</td><td>40.78 MHz at 25 MHz target (40 ns clock)</td></tr>
-                <tr><td>Routed DRC / antenna / LVS</td><td><strong>0 / 0 / 0</strong> errors</td></tr>
-              </tbody>
-            </table>
-          </div>
-
-          <div class="gds-side">
-            <div class="gds-panel">
-              <h3>Hosted precheck · 10 / 10 PASS</h3>
-              <ul class="checklist">
-                <li>KLayout pin label</li>
-                <li>KLayout DRC</li>
-                <li>KLayout zero area</li>
-                <li>KLayout checks</li>
-                <li>Pin check</li>
-                <li>Boundary check</li>
-                <li>Layer check</li>
-                <li>Cell name check</li>
-                <li>Analog pin check</li>
-                <li>Verilog syntax</li>
-              </ul>
+          <div class="reproduce-card">
+            <div class="plate-bar">
+              <span class="plate-kicker">REPRODUCE FROM THE ROOT</span>
+              <span class="plate-meta">OFFLINE · NO CDN</span>
             </div>
-
-            <div class="gds-panel">
-              <h3>Gate-level boot smoke · 1 PASS</h3>
-              <p>
-                The hardened netlist resets, accepts a smoke image over <code>ui[0]</code>/<code>uo[0]</code>,
-                acknowledges <code>K</code>, then drives <code>uo_out = 0xA5</code>,
-                <code>uio_out = 0x5A</code> and <code>uio_oe = 0xFF</code>. This is a boot/pin
-                smoke test, not a full protocol rerun on the netlist.
-              </p>
-              <div class="pill-row">
-                <span class="pill">gds ✓</span>
-                <span class="pill">precheck ✓</span>
-                <span class="pill">gl_test ✓</span>
-                <span class="pill">viewer ✓</span>
-              </div>
-            </div>
-
-            <div class="gds-panel">
-              <h3>Scope and flow disclosure</h3>
-              <p>
-                Sanctioned-flow sign-off only: STA also reports nonzero max-slew, max-cap and
-                max-fanout warning counts across corners. SRAM power uses
-                <code>Project.ExtendPowerStripes</code>; <code>RUN_IRDROP_REPORT=0</code> skips
-                LibreLane 3.1.0rc1's IR-drop report because it treats the SRAM's LEF-only
-                Metal4 obstruction as a short. Routed LVS errors are 0 and KLayout precheck is
-                10/10. No independent custom sign-off is claimed.
-              </p>
-            </div>
-          </div>
-        </div>
-
-        <div class="hero-actions">
-          <a class="btn" href="https://github.com/ColonelToad/janus/actions/runs/50667495627">Workflow run 50667495627</a>
-          <a class="btn" href="https://github.com/ColonelToad/janus/blob/main/docs/evidence/gds-8f7c894.md">GDS evidence table</a>
-          <a class="btn" href="https://github.com/ColonelToad/janus/blob/main/docs/evidence/SHA256SUMS">SHA-256 checksums</a>
-        </div>
-      </div>
-    </section>
-
-    <section class="section" id="verification">
-      <div class="wrap">
-        <div class="section-head">
-          <span class="section-index">06 / Verification</span>
-          <div>
-            <h2 class="section-title">Executable checks, plus explicit limits.</h2>
-            <p class="lede">
-              Correctness rests on tests and artifacts, not generated prose. Here is the layer
-              stack and what remains unproven.
-            </p>
-          </div>
-        </div>
-
-        <div class="verify-grid">
-          <div>
-            <div class="table-wrap">
-              <table class="data-table">
-                <thead>
-                  <tr><th scope="col">Layer</th><th scope="col">What it checks</th><th scope="col">Result</th></tr>
-                </thead>
-                <tbody>
-                  <tr>
-                    <td>Python toolchain</td>
-                    <td>Assembler, ISA generation, ISS semantics, waits, certificates, scenario/cadence and tamper cases</td>
-                    <td class="num"><strong>74 passed</strong></td>
-                  </tr>
-                  <tr>
-                    <td>RTL cocotb</td>
-                    <td>Core, bootloader, lockstep, independent UART/SPI/I2C pin agents, role-fluid demos and RTL/certificate links</td>
-                    <td class="num"><strong>33 / 33</strong></td>
-                  </tr>
-                  <tr>
-                    <td>Timing certificates</td>
-                    <td>Five specs checked, generated and verified; changed witness/verdict/contract rejected</td>
-                    <td class="num"><strong>5 / 5</strong></td>
-                  </tr>
-                  <tr>
-                    <td>Gate level</td>
-                    <td>Hardened netlist boot/pin smoke test</td>
-                    <td class="num"><strong>1 passed</strong></td>
-                  </tr>
-                  <tr>
-                    <td>GDS + precheck</td>
-                    <td>Hosted <code>ttihp27a</code> flow on commit <code>8f7c894</code>; 4/4 jobs success</td>
-                    <td class="num"><strong>10 / 10</strong></td>
-                  </tr>
-                  <tr>
-                    <td>Static timing</td>
-                    <td>Slow-corner setup and hold WNS</td>
-                    <td class="num"><strong>+9.11 / +0.64 ns</strong></td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-
-            <div class="code-band">
-              <div class="code-band-head">
-                <span>Rerun from the repository root</span>
-                <span>CI run 51843743350</span>
-              </div>
-<pre><code><span class="c"># Python assembler, ISS and certificate tests</span>
+            <pre class="code-block dark-code" aria-label="Commands to reproduce tests and evidence"><span class="code-comment"># toolchain + certificates</span>
 python -m pytest sw/tests -q
+python tools/check_site.py
 
-<span class="c"># Full RTL cocotb suite on top-level pins (Icarus Verilog)</span>
-( cd test &amp;&amp; make WAVES=0 )
+export PYTHONPATH=sw
+for spec in programs/*.timing.yaml; do
+  source="${spec%.timing.yaml}.s"
+  name="$(basename "${spec%.timing.yaml}")"
+  python -m janus timing "$source" --spec "$spec" --check --quiet
+  python -m janus timing "$source" --spec "$spec" --format json -o "/tmp/$name.cert.json"
+  python -m janus timing --verify "/tmp/$name.cert.json" --source "$source" --quiet
+done
 
-<span class="c"># Generated ISA files stay in sync with isa/isa.yaml</span>
-python tools/gen_isa.py --check</code></pre>
-            </div>
+<span class="code-comment"># RTL simulation (needs the Icarus/cocotb setup)</span>
+( cd test &amp;&amp; make WAVES=0 )</pre>
+            <p class="reproduce-note">GDS/precheck and gate-level jobs run in the hosted Tiny Tapeout workflow, not locally in ordinary CI. See <a href="https://github.com/ColonelToad/janus/blob/main/docs/evidence/gds-8f7c894.md">docs/evidence/gds-8f7c894.md</a> for artifact names and checksums.</p>
           </div>
-
-          <aside class="limits-panel">
-            <h3>What is not claimed</h3>
-            <ul>
-              <li><strong>No silicon or FPGA validation.</strong> Evidence is RTL simulation, one gate-level boot smoke test and the hosted GDS/precheck flow. The chip is not fabricated.</li>
-              <li><strong>25 MHz, not 60 MHz.</strong> A 50 MHz attempt missed slow-corner setup; closing it needs a decode pipeline and was deliberately left out of scope.</li>
-              <li><strong>No hardware role reconfiguration.</strong> Live handoff swaps firmware roles between two running contexts. The supervisor replaces both contexts via the bootloader, not one isolated context.</li>
-              <li><strong>Finite protocol coverage.</strong> Demonstrated: UART 8N1 TX/echo, SPI mode 0 MSB-first, I2C 7-bit controller read/write. SPI modes 1–3, I2C target, PS/2, JTAG/SWD, USB and Ethernet are not demonstrated.</li>
-              <li><strong>No formal proof, mutation-score or coverage claim.</strong> Certificates cover one finite scenario each and do not prove RTL equivalence.</li>
-              <li><strong>No independent custom sign-off.</strong> The sanctioned Tiny Tapeout flow passes; residual STA warning counts remain reported.</li>
-            </ul>
-          </aside>
         </div>
-
-        <p class="ai-note">
-          <strong>AI-tool disclosure.</strong> AI coding assistants were used for RTL, firmware,
-          tooling, documentation and test scaffolding. Correctness claims do not rest on
-          generated text: the single-source ISA generator, RTL/ISS lockstep, independent
-          pin-level agents, tamper-tested certificate verifier and hosted GDS/precheck/gate-level
-          run are all executable checks at the submitted commit.
-        </p>
       </div>
     </section>
 
-    <section class="section" id="docs">
+    <section class="section section-light docs-section" id="docs" aria-labelledby="docs-title">
       <div class="wrap">
-        <div class="section-head">
-          <span class="section-index">07 / Read and rerun</span>
-          <div>
-            <h2 class="section-title">The repository is the full record.</h2>
-            <p class="lede">
-              Start here, then follow the links into the architecture, certificates, firmware
-              and evidence.
-            </p>
+        <header class="section-head">
+          <div class="plate-index"><span>BUILD TRAIL</span><span>OPEN SOURCE</span></div>
+          <div class="section-head-copy">
+            <p class="eyebrow eyebrow-dark">Read the working notes</p>
+            <h2 id="docs-title">The long version is<br>in the repository.</h2>
           </div>
-        </div>
-
+        </header>
         <div class="docs-grid">
           <a class="doc-card" href="https://github.com/ColonelToad/janus/blob/main/docs/case-study.md">
-            <span class="label">Start here</span>
-            <strong>Case study</strong>
-            <span>One-page overview of the architecture, four roles, certificates and evidence.</span>
-          </a>
-          <a class="doc-card" href="https://github.com/ColonelToad/janus/blob/main/docs/architecture.md">
-            <span class="label">Hardware</span>
-            <strong>Architecture</strong>
-            <span>Two contexts, memories, pin block, bootloader and implementation notes.</span>
+            <span class="doc-type">OVERVIEW</span><h3>Case study</h3><p>Architecture, four roles, certificate scope and the full not-claimed list in one place.</p><span class="doc-arrow" aria-hidden="true">↗</span>
           </a>
           <a class="doc-card" href="https://github.com/ColonelToad/janus/blob/main/docs/role-fluid.md">
-            <span class="label">Firmware</span>
-            <strong>Role-fluid modes</strong>
-            <span>Commands, shared mailboxes, measurements and limitations for all four roles.</span>
+            <span class="doc-type">ROLE FLUIDITY</span><h3>Role-fluid modes</h3><p>Memory maps, commands, RTL test evidence and limits for bridge, workbench, handoff and supervisor.</p><span class="doc-arrow" aria-hidden="true">↗</span>
           </a>
           <a class="doc-card" href="https://github.com/ColonelToad/janus/blob/main/docs/timing.md">
-            <span class="label">Evidence</span>
-            <strong>Timing certificates</strong>
-            <span>Contract schema, witness format, checks, verifier scope and tamper tests.</span>
-          </a>
-          <a class="doc-card" href="https://github.com/ColonelToad/janus/blob/main/docs/boot.md">
-            <span class="label">Host toolchain</span>
-            <strong>Boot protocol</strong>
-            <span>Packet format, CRC-32 loader, host image builder and flasher.</span>
-          </a>
-          <a class="doc-card" href="https://github.com/ColonelToad/janus/blob/main/docs/isa.md">
-            <span class="label">Reference</span>
-            <strong>ISA reference</strong>
-            <span>Generated instruction set, encodings, waits and hardware registers.</span>
-          </a>
-          <a class="doc-card" href="https://github.com/ColonelToad/janus/blob/main/programs/README.md">
-            <span class="label">Examples</span>
-            <strong>Firmware programs</strong>
-            <span>Pin/timing matrix and source for every demo and protocol program.</span>
+            <span class="doc-type">CERTIFICATES</span><h3>Checkable timing</h3><p>Certificate anatomy, verifier rules, timing model, schema and the finite-trace scope boundary.</p><span class="doc-arrow" aria-hidden="true">↗</span>
           </a>
           <a class="doc-card" href="https://github.com/ColonelToad/janus/blob/main/docs/evidence/gds-8f7c894.md">
-            <span class="label">Sign-off</span>
-            <strong>GDS evidence</strong>
-            <span>Accepted run, precheck, gate-level smoke, metrics and scope notes.</span>
+            <span class="doc-type">SILICON EVIDENCE</span><h3>GDS · 8f7c894</h3><p>Precheck table, gate-level smoke, physical/timing metrics, checksums and artifact provenance.</p><span class="doc-arrow" aria-hidden="true">↗</span>
           </a>
-          <a class="doc-card" href="https://github.com/ColonelToad/janus/blob/main/docs/evidence/SHA256SUMS">
-            <span class="label">Integrity</span>
-            <strong>Artifact checksums</strong>
-            <span>SHA-256 hashes for the downloaded offline GDS, OAS, netlist and reports.</span>
+          <a class="doc-card" href="https://github.com/ColonelToad/janus/blob/main/programs/README.md">
+            <span class="doc-type">FIRMWARE</span><h3>Program catalogue</h3><p>Assembled examples, command protocols, shared-memory layouts and the live role-handoff source.</p><span class="doc-arrow" aria-hidden="true">↗</span>
+          </a>
+          <a class="doc-card" href="https://github.com/ColonelToad/janus">
+            <span class="doc-type">SOURCE</span><h3>ColonelToad/janus</h3><p>RTL, ISA, firmware, tests, docs and hosted workflow definitions. Open-source repository.</p><span class="doc-arrow" aria-hidden="true">↗</span>
           </a>
         </div>
-
-        <div class="next-grid">
-          <div>
-            <h3>Frozen for this shuttle</h3>
-            <p>
-              RTL, <code>info.yaml</code> and flow configuration are unchanged since the GDS run
-              at <code>8f7c894</code>. New work stays in firmware, docs, tooling and this site.
-            </p>
-          </div>
-          <div>
-            <h3>Possible future work</h3>
-            <p>
-              A decode pipeline for higher clock targets, more firmware protocols, and exporting
-              RTL witness traces directly from simulation. None is claimed here.
-            </p>
-          </div>
-          <div>
-            <h3>Repository</h3>
-            <p>
-              <a href="https://github.com/ColonelToad/janus">github.com/ColonelToad/janus</a><br>
-              <a href="https://github.com/ColonelToad/janus/actions/runs/51843743350">Latest linked CI run</a><br>
-              <a href="https://blog.janestreet.com/protocol-emulator-asic-competition/">Competition rules and FAQ</a>
-            </p>
-          </div>
+        <div class="docs-links">
+          <a href="https://github.com/ColonelToad/janus/blob/main/docs/architecture.md">Architecture</a>
+          <a href="https://github.com/ColonelToad/janus/blob/main/docs/isa.md">ISA reference</a>
+          <a href="https://github.com/ColonelToad/janus/blob/main/docs/boot.md">Bootloader</a>
+          <a href="https://github.com/ColonelToad/janus/blob/main/LICENSE">License</a>
+          <a href="https://github.com/ColonelToad/janus/actions/runs/50667495627">GDS workflow run</a>
+          <a href="https://github.com/ColonelToad/janus/actions/runs/51843743350">Test CI run</a>
+          <a href="https://blog.janestreet.com/protocol-emulator-asic-competition/">Competition brief ↗</a>
         </div>
       </div>
     </section>
@@ -766,17 +925,12 @@ python tools/gen_isa.py --check</code></pre>
 
   <footer class="site-footer">
     <div class="wrap footer-inner">
-      <p>
-        JANUS · a solo entry by Christopher Onyiuke · Apache-2.0 · IHP SG13CMOS5L via Tiny
-        Tapeout. Evidence is simulation, finite-trace certificates and the sanctioned GDS flow;
-        the chip has not been fabricated.
-      </p>
-      <div class="footer-links">
-        <a href="https://github.com/ColonelToad/janus">GitHub</a>
-        <a href="https://github.com/ColonelToad/janus/blob/main/LICENSE">License</a>
-        <a href="viewer/">3D viewer</a>
-        <a href="#top">Back to top</a>
+      <div class="footer-brand">
+        <span class="brand-mark-fallback" aria-hidden="true"><i></i><i></i></span>
+        <div><strong>JANUS</strong><p>Two contexts, fluid roles, one frozen chip.</p></div>
       </div>
+      <p class="footer-meta">ColonelToad/janus · IHP SG13CMOS5L · 25 MHz · RTL frozen at <code>8f7c894</code>. Static site, self-hosted fonts, no trackers or CDN. Fonts under SIL Open Font License; see <code>assets/fonts/</code>.</p>
+      <a class="footer-top" href="#top">Back to top ↑</a>
     </div>
   </footer>
 </body>

@@ -1,82 +1,137 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 278" role="img" aria-labelledby="title desc">
-  <title id="title">Live role-handoff write cadence for CAPM 8</title>
-  <desc id="desc">Eight data-memory stores along a cycle axis. Context 1 stores samples 0 through 3 at offsets 0, 10, 20 and 30. After the role swap, context 0 stores samples 4 through 7 at offsets 41, 51, 61 and 71. The gap between 30 and 41 is a 10-cycle stride plus a deterministic 1-cycle parity step.</desc>
-  <style>
-    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; }
-    .ctx1 { fill: #2d6e73; }
-    .ctx0 { fill: #b85635; }
-    .ink { fill: #141413; }
-    .muted { fill: #5e5d59; }
-    .rule { stroke: #d7d2c5; stroke-width: 1.5; }
-  </style>
-
-  <!-- group brackets -->
-  <path d="M70 63 V48 H433 V63" fill="none" stroke="#2d6e73" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".7"/>
-  <text x="251" y="34" text-anchor="middle" class="mono ctx1" font-size="13" letter-spacing=".04em">CONTEXT 1 · SAMPLES 0–3</text>
-
-  <path d="M567 63 V48 H930 V63" fill="none" stroke="#b85635" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".7"/>
-  <text x="748" y="34" text-anchor="middle" class="mono ctx0" font-size="13" letter-spacing=".04em">CONTEXT 0 · SAMPLES 4–7</text>
-
-  <!-- swap marker -->
-  <line x1="500" y1="76" x2="500" y2="205" class="rule" stroke-dasharray="3 5"/>
-  <text x="500" y="98" text-anchor="middle" class="mono muted" font-size="11" letter-spacing=".08em">LIVE SWAP</text>
-
-  <!-- baseline -->
-  <line x1="54" y1="199" x2="952" y2="199" class="rule"/>
-
-  <!-- store stems and points -->
-  <!-- ctx 1: offsets 0,10,20,30 at x = 70,191,312,433; values 5,5,1,1 -->
-  <g stroke="#2d6e73" stroke-width="2" opacity=".85">
-    <line x1="70" y1="199" x2="70" y2="122"/>
-    <line x1="191" y1="199" x2="191" y2="122"/>
-    <line x1="312" y1="199" x2="312" y2="122"/>
-    <line x1="433" y1="199" x2="433" y2="122"/>
-  </g>
-  <g class="ctx1">
-    <circle cx="70" cy="122" r="6"/>
-    <circle cx="191" cy="122" r="6"/>
-    <circle cx="312" cy="122" r="6"/>
-    <circle cx="433" cy="122" r="6"/>
-  </g>
-  <g class="mono ink" font-size="13" text-anchor="middle">
-    <text x="70" y="108">0x5</text>
-    <text x="191" y="108">0x5</text>
-    <text x="312" y="108">0x1</text>
-    <text x="433" y="108">0x1</text>
-  </g>
-
-  <!-- ctx 0: offsets 41,51,61,71 at x = 567,688,809,930 -->
-  <g stroke="#b85635" stroke-width="2" opacity=".85">
-    <line x1="567" y1="199" x2="567" y2="122"/>
-    <line x1="688" y1="199" x2="688" y2="122"/>
-    <line x1="809" y1="199" x2="809" y2="122"/>
-    <line x1="930" y1="199" x2="930" y2="122"/>
-  </g>
-  <g class="ctx0">
-    <circle cx="567" cy="122" r="6"/>
-    <circle cx="688" cy="122" r="6"/>
-    <circle cx="809" cy="122" r="6"/>
-    <circle cx="930" cy="122" r="6"/>
-  </g>
-  <g class="mono ink" font-size="13" text-anchor="middle">
-    <text x="567" y="108">0x5</text>
-    <text x="688" y="108">0x5</text>
-    <text x="809" y="108">0x1</text>
-    <text x="930" y="108">0x1</text>
-  </g>
-  <g class="mono ink" font-size="12" text-anchor="middle" opacity=".65">
-    <text x="70" y="215">0</text>
-    <text x="191" y="215">10</text>
-    <text x="312" y="215">20</text>
-    <text x="433" y="215">30</text>
-    <text x="567" y="215">41</text>
-    <text x="688" y="215">51</text>
-    <text x="809" y="215">61</text>
-    <text x="930" y="215">71</text>
-  </g>
-
-  <!-- gap callout -->
-  <path d="M433 218 V230 H567 V218" fill="none" stroke="#c96442" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-  <text x="500" y="255" text-anchor="middle" class="mono muted" font-size="12">10-cycle stride + deterministic 1-cycle parity step</text>
-  <text x="54" y="255" class="mono muted" font-size="11" letter-spacing=".05em">CYCLE OFFSET</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 286" width="1000" height="286" role="img">
+<title>Static CAPM 8 handoff cadence plate</title>
+<rect width="1000" height="286" fill="#090f15"/>
+<text x="28" y="34" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" font-weight="500" fill="#edf3f7" text-anchor="start" letter-spacing="0.07em">CAPM 8 · LIVE ROLE HANDOFF</text>
+<text x="972" y="34" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" font-weight="500" fill="#ffc857" text-anchor="end" letter-spacing="0.05em">CONTEXTS [1,1,1,1,0,0,0,0] · +1 PARITY STEP</text>
+<line x1="92.00" y1="150.0" x2="924.00" y2="150.0" stroke="#2a3947" stroke-width="1.5"/>
+<line x1="92.00" y1="150.00" x2="92.00" y2="156.00" stroke="#2a3947" stroke-width="1" opacity="0.9"/>
+<line x1="103.72" y1="146.00" x2="103.72" y2="156.00" stroke="#2a3947" stroke-width="1" opacity="0.45"/>
+<line x1="115.44" y1="146.00" x2="115.44" y2="156.00" stroke="#2a3947" stroke-width="1" opacity="0.45"/>
+<line x1="127.15" y1="146.00" x2="127.15" y2="156.00" stroke="#2a3947" stroke-width="1" opacity="0.45"/>
+<line x1="138.87" y1="146.00" x2="138.87" y2="156.00" stroke="#2a3947" stroke-width="1" opacity="0.45"/>
+<line x1="150.59" y1="146.00" x2="150.59" y2="156.00" stroke="#2a3947" stroke-width="1" opacity="0.45"/>
+<line x1="162.31" y1="146.00" x2="162.31" y2="156.00" stroke="#2a3947" stroke-width="1" opacity="0.45"/>
+<line x1="174.03" y1="146.00" x2="174.03" y2="156.00" stroke="#2a3947" stroke-width="1" opacity="0.45"/>
+<line x1="185.75" y1="146.00" x2="185.75" y2="156.00" stroke="#2a3947" stroke-width="1" opacity="0.45"/>
+<line x1="197.46" y1="146.00" x2="197.46" y2="156.00" stroke="#2a3947" stroke-width="1" opacity="0.45"/>
+<line x1="209.18" y1="150.00" x2="209.18" y2="156.00" stroke="#2a3947" stroke-width="1" opacity="0.9"/>
+<line x1="220.90" y1="146.00" x2="220.90" y2="156.00" stroke="#2a3947" stroke-width="1" opacity="0.45"/>
+<line x1="232.62" y1="146.00" x2="232.62" y2="156.00" stroke="#2a3947" stroke-width="1" opacity="0.45"/>
+<line x1="244.34" y1="146.00" x2="244.34" y2="156.00" stroke="#2a3947" stroke-width="1" opacity="0.45"/>
+<line x1="256.06" y1="146.00" x2="256.06" y2="156.00" stroke="#2a3947" stroke-width="1" opacity="0.45"/>
+<line x1="267.77" y1="146.00" x2="267.77" y2="156.00" stroke="#2a3947" stroke-width="1" opacity="0.45"/>
+<line x1="279.49" y1="146.00" x2="279.49" y2="156.00" stroke="#2a3947" stroke-width="1" opacity="0.45"/>
+<line x1="291.21" y1="146.00" x2="291.21" y2="156.00" stroke="#2a3947" stroke-width="1" opacity="0.45"/>
+<line x1="302.93" y1="146.00" x2="302.93" y2="156.00" stroke="#2a3947" stroke-width="1" opacity="0.45"/>
+<line x1="314.65" y1="146.00" x2="314.65" y2="156.00" stroke="#2a3947" stroke-width="1" opacity="0.45"/>
+<line x1="326.37" y1="150.00" x2="326.37" y2="156.00" stroke="#2a3947" stroke-width="1" opacity="0.9"/>
+<line x1="338.08" y1="146.00" x2="338.08" y2="156.00" stroke="#2a3947" stroke-width="1" opacity="0.45"/>
+<line x1="349.80" y1="146.00" x2="349.80" y2="156.00" stroke="#2a3947" stroke-width="1" opacity="0.45"/>
+<line x1="361.52" y1="146.00" x2="361.52" y2="156.00" stroke="#2a3947" stroke-width="1" opacity="0.45"/>
+<line x1="373.24" y1="146.00" x2="373.24" y2="156.00" stroke="#2a3947" stroke-width="1" opacity="0.45"/>
+<line x1="384.96" y1="146.00" x2="384.96" y2="156.00" stroke="#2a3947" stroke-width="1" opacity="0.45"/>
+<line x1="396.68" y1="146.00" x2="396.68" y2="156.00" stroke="#2a3947" stroke-width="1" opacity="0.45"/>
+<line x1="408.39" y1="146.00" x2="408.39" y2="156.00" stroke="#2a3947" stroke-width="1" opacity="0.45"/>
+<line x1="420.11" y1="146.00" x2="420.11" y2="156.00" stroke="#2a3947" stroke-width="1" opacity="0.45"/>
+<line x1="431.83" y1="146.00" x2="431.83" y2="156.00" stroke="#2a3947" stroke-width="1" opacity="0.45"/>
+<line x1="443.55" y1="150.00" x2="443.55" y2="156.00" stroke="#2a3947" stroke-width="1" opacity="0.9"/>
+<line x1="455.27" y1="146.00" x2="455.27" y2="156.00" stroke="#2a3947" stroke-width="1" opacity="0.45"/>
+<line x1="466.99" y1="146.00" x2="466.99" y2="156.00" stroke="#2a3947" stroke-width="1" opacity="0.45"/>
+<line x1="478.70" y1="146.00" x2="478.70" y2="156.00" stroke="#2a3947" stroke-width="1" opacity="0.45"/>
+<line x1="490.42" y1="146.00" x2="490.42" y2="156.00" stroke="#2a3947" stroke-width="1" opacity="0.45"/>
+<line x1="502.14" y1="146.00" x2="502.14" y2="156.00" stroke="#2a3947" stroke-width="1" opacity="0.45"/>
+<line x1="513.86" y1="146.00" x2="513.86" y2="156.00" stroke="#2a3947" stroke-width="1" opacity="0.45"/>
+<line x1="525.58" y1="146.00" x2="525.58" y2="156.00" stroke="#2a3947" stroke-width="1" opacity="0.45"/>
+<line x1="537.30" y1="146.00" x2="537.30" y2="156.00" stroke="#2a3947" stroke-width="1" opacity="0.45"/>
+<line x1="549.01" y1="146.00" x2="549.01" y2="156.00" stroke="#2a3947" stroke-width="1" opacity="0.45"/>
+<line x1="560.73" y1="150.00" x2="560.73" y2="156.00" stroke="#2a3947" stroke-width="1" opacity="0.9"/>
+<line x1="572.45" y1="150.00" x2="572.45" y2="156.00" stroke="#2a3947" stroke-width="1" opacity="0.9"/>
+<line x1="584.17" y1="146.00" x2="584.17" y2="156.00" stroke="#2a3947" stroke-width="1" opacity="0.45"/>
+<line x1="595.89" y1="146.00" x2="595.89" y2="156.00" stroke="#2a3947" stroke-width="1" opacity="0.45"/>
+<line x1="607.61" y1="146.00" x2="607.61" y2="156.00" stroke="#2a3947" stroke-width="1" opacity="0.45"/>
+<line x1="619.32" y1="146.00" x2="619.32" y2="156.00" stroke="#2a3947" stroke-width="1" opacity="0.45"/>
+<line x1="631.04" y1="146.00" x2="631.04" y2="156.00" stroke="#2a3947" stroke-width="1" opacity="0.45"/>
+<line x1="642.76" y1="146.00" x2="642.76" y2="156.00" stroke="#2a3947" stroke-width="1" opacity="0.45"/>
+<line x1="654.48" y1="146.00" x2="654.48" y2="156.00" stroke="#2a3947" stroke-width="1" opacity="0.45"/>
+<line x1="666.20" y1="146.00" x2="666.20" y2="156.00" stroke="#2a3947" stroke-width="1" opacity="0.45"/>
+<line x1="677.92" y1="150.00" x2="677.92" y2="156.00" stroke="#2a3947" stroke-width="1" opacity="0.9"/>
+<line x1="689.63" y1="146.00" x2="689.63" y2="156.00" stroke="#2a3947" stroke-width="1" opacity="0.45"/>
+<line x1="701.35" y1="146.00" x2="701.35" y2="156.00" stroke="#2a3947" stroke-width="1" opacity="0.45"/>
+<line x1="713.07" y1="146.00" x2="713.07" y2="156.00" stroke="#2a3947" stroke-width="1" opacity="0.45"/>
+<line x1="724.79" y1="146.00" x2="724.79" y2="156.00" stroke="#2a3947" stroke-width="1" opacity="0.45"/>
+<line x1="736.51" y1="146.00" x2="736.51" y2="156.00" stroke="#2a3947" stroke-width="1" opacity="0.45"/>
+<line x1="748.23" y1="146.00" x2="748.23" y2="156.00" stroke="#2a3947" stroke-width="1" opacity="0.45"/>
+<line x1="759.94" y1="146.00" x2="759.94" y2="156.00" stroke="#2a3947" stroke-width="1" opacity="0.45"/>
+<line x1="771.66" y1="146.00" x2="771.66" y2="156.00" stroke="#2a3947" stroke-width="1" opacity="0.45"/>
+<line x1="783.38" y1="146.00" x2="783.38" y2="156.00" stroke="#2a3947" stroke-width="1" opacity="0.45"/>
+<line x1="795.10" y1="150.00" x2="795.10" y2="156.00" stroke="#2a3947" stroke-width="1" opacity="0.9"/>
+<line x1="806.82" y1="146.00" x2="806.82" y2="156.00" stroke="#2a3947" stroke-width="1" opacity="0.45"/>
+<line x1="818.54" y1="146.00" x2="818.54" y2="156.00" stroke="#2a3947" stroke-width="1" opacity="0.45"/>
+<line x1="830.25" y1="146.00" x2="830.25" y2="156.00" stroke="#2a3947" stroke-width="1" opacity="0.45"/>
+<line x1="841.97" y1="146.00" x2="841.97" y2="156.00" stroke="#2a3947" stroke-width="1" opacity="0.45"/>
+<line x1="853.69" y1="146.00" x2="853.69" y2="156.00" stroke="#2a3947" stroke-width="1" opacity="0.45"/>
+<line x1="865.41" y1="146.00" x2="865.41" y2="156.00" stroke="#2a3947" stroke-width="1" opacity="0.45"/>
+<line x1="877.13" y1="146.00" x2="877.13" y2="156.00" stroke="#2a3947" stroke-width="1" opacity="0.45"/>
+<line x1="888.85" y1="146.00" x2="888.85" y2="156.00" stroke="#2a3947" stroke-width="1" opacity="0.45"/>
+<line x1="900.56" y1="146.00" x2="900.56" y2="156.00" stroke="#2a3947" stroke-width="1" opacity="0.45"/>
+<line x1="912.28" y1="150.00" x2="912.28" y2="156.00" stroke="#2a3947" stroke-width="1" opacity="0.9"/>
+<line x1="924.00" y1="150.00" x2="924.00" y2="156.00" stroke="#2a3947" stroke-width="1" opacity="0.9"/>
+<path d="M 443.55 110.0 v -10 H 572.45 v 10" fill="none" stroke="#ffc857" stroke-width="1.2"/>
+<text x="508.0" y="92.0" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10" font-weight="500" fill="#ffc857" text-anchor="middle" letter-spacing="0.04em">10 + 1 parity step</text>
+<line x1="92.00" y1="120.0" x2="92.00" y2="154.0" stroke="#6f9bff" stroke-width="1.4" opacity="0.75"/>
+<circle cx="92.00" cy="120.0" r="17" fill="#6f9bff"/>
+<text x="92.0" y="124.0" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="700" fill="#090f15" text-anchor="middle">05</text>
+<text x="92.0" y="174.0" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10" font-weight="600" fill="#edf3f7" text-anchor="middle">S0</text>
+<text x="92.0" y="190.0" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9" font-weight="500" fill="#8fa2b0" text-anchor="middle">+0</text>
+<text x="92.0" y="203.0" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9" font-weight="500" fill="#6f9bff" text-anchor="middle">ctx 1</text>
+<line x1="209.18" y1="120.0" x2="209.18" y2="154.0" stroke="#6f9bff" stroke-width="1.4" opacity="0.75"/>
+<circle cx="209.18" cy="120.0" r="17" fill="#6f9bff"/>
+<text x="209.1830985915493" y="124.0" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="700" fill="#090f15" text-anchor="middle">05</text>
+<text x="209.1830985915493" y="174.0" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10" font-weight="600" fill="#edf3f7" text-anchor="middle">S1</text>
+<text x="209.1830985915493" y="190.0" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9" font-weight="500" fill="#8fa2b0" text-anchor="middle">+10</text>
+<text x="209.1830985915493" y="203.0" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9" font-weight="500" fill="#6f9bff" text-anchor="middle">ctx 1</text>
+<line x1="326.37" y1="120.0" x2="326.37" y2="154.0" stroke="#6f9bff" stroke-width="1.4" opacity="0.75"/>
+<circle cx="326.37" cy="120.0" r="17" fill="#6f9bff"/>
+<text x="326.3661971830986" y="124.0" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="700" fill="#090f15" text-anchor="middle">01</text>
+<text x="326.3661971830986" y="174.0" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10" font-weight="600" fill="#edf3f7" text-anchor="middle">S2</text>
+<text x="326.3661971830986" y="190.0" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9" font-weight="500" fill="#8fa2b0" text-anchor="middle">+20</text>
+<text x="326.3661971830986" y="203.0" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9" font-weight="500" fill="#6f9bff" text-anchor="middle">ctx 1</text>
+<line x1="443.55" y1="120.0" x2="443.55" y2="154.0" stroke="#6f9bff" stroke-width="1.4" opacity="0.75"/>
+<circle cx="443.55" cy="120.0" r="17" fill="#6f9bff"/>
+<text x="443.5492957746479" y="124.0" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="700" fill="#090f15" text-anchor="middle">01</text>
+<text x="443.5492957746479" y="174.0" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10" font-weight="600" fill="#edf3f7" text-anchor="middle">S3</text>
+<text x="443.5492957746479" y="190.0" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9" font-weight="500" fill="#8fa2b0" text-anchor="middle">+30</text>
+<text x="443.5492957746479" y="203.0" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9" font-weight="500" fill="#6f9bff" text-anchor="middle">ctx 1</text>
+<line x1="572.45" y1="120.0" x2="572.45" y2="154.0" stroke="#ff6a45" stroke-width="1.4" opacity="0.75"/>
+<circle cx="572.45" cy="120.0" r="17" fill="#ff6a45"/>
+<text x="572.4507042253522" y="124.0" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="700" fill="#090f15" text-anchor="middle">05</text>
+<text x="572.4507042253522" y="174.0" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10" font-weight="600" fill="#edf3f7" text-anchor="middle">S4</text>
+<text x="572.4507042253522" y="190.0" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9" font-weight="500" fill="#8fa2b0" text-anchor="middle">+41</text>
+<text x="572.4507042253522" y="203.0" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9" font-weight="500" fill="#ff6a45" text-anchor="middle">ctx 0</text>
+<line x1="689.63" y1="120.0" x2="689.63" y2="154.0" stroke="#ff6a45" stroke-width="1.4" opacity="0.75"/>
+<circle cx="689.63" cy="120.0" r="17" fill="#ff6a45"/>
+<text x="689.6338028169015" y="124.0" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="700" fill="#090f15" text-anchor="middle">05</text>
+<text x="689.6338028169015" y="174.0" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10" font-weight="600" fill="#edf3f7" text-anchor="middle">S5</text>
+<text x="689.6338028169015" y="190.0" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9" font-weight="500" fill="#8fa2b0" text-anchor="middle">+51</text>
+<text x="689.6338028169015" y="203.0" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9" font-weight="500" fill="#ff6a45" text-anchor="middle">ctx 0</text>
+<line x1="806.82" y1="120.0" x2="806.82" y2="154.0" stroke="#ff6a45" stroke-width="1.4" opacity="0.75"/>
+<circle cx="806.82" cy="120.0" r="17" fill="#ff6a45"/>
+<text x="806.8169014084507" y="124.0" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="700" fill="#090f15" text-anchor="middle">01</text>
+<text x="806.8169014084507" y="174.0" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10" font-weight="600" fill="#edf3f7" text-anchor="middle">S6</text>
+<text x="806.8169014084507" y="190.0" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9" font-weight="500" fill="#8fa2b0" text-anchor="middle">+61</text>
+<text x="806.8169014084507" y="203.0" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9" font-weight="500" fill="#ff6a45" text-anchor="middle">ctx 0</text>
+<line x1="924.00" y1="120.0" x2="924.00" y2="154.0" stroke="#ff6a45" stroke-width="1.4" opacity="0.75"/>
+<circle cx="924.00" cy="120.0" r="17" fill="#ff6a45"/>
+<text x="924.0" y="124.0" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="700" fill="#090f15" text-anchor="middle">01</text>
+<text x="924.0" y="174.0" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10" font-weight="600" fill="#edf3f7" text-anchor="middle">S7</text>
+<text x="924.0" y="190.0" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9" font-weight="500" fill="#8fa2b0" text-anchor="middle">+71</text>
+<text x="924.0" y="203.0" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9" font-weight="500" fill="#ff6a45" text-anchor="middle">ctx 0</text>
+<rect x="28" y="226" width="10" height="10" rx="2" fill="#6f9bff"/>
+<text x="46" y="235" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10" font-weight="500" fill="#8fa2b0" text-anchor="start">Context 1 issues (odd slot)</text>
+<rect x="230" y="226" width="10" height="10" rx="2" fill="#ff6a45"/>
+<text x="248" y="235" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10" font-weight="500" fill="#8fa2b0" text-anchor="start">Context 0 issues (even slot)</text>
+<text x="972" y="235" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10" font-weight="500" fill="#8fa2b0" text-anchor="end">Store cycles 15,929 → 16,000</text>
+<line x1="28" y1="244" x2="972" y2="244" stroke="#1b2732" stroke-width="1"/>
+<text x="28" y="268" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10" font-weight="500" fill="#8fa2b0" text-anchor="start" letter-spacing="0.06em">ISS witness · role_handoff_capture · 16,100 cycles</text>
+<text x="972" y="268" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10" font-weight="500" fill="#8fa2b0" text-anchor="end" letter-spacing="0.06em">janus-certificate/v4</text>
 </svg>
