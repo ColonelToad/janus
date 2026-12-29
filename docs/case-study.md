@@ -16,7 +16,7 @@ unchanged RTL design.
 | Memory | 1024x32 instruction SRAM (4 KB) + 512x32 data SRAM (2 KB), both IHP macros |
 | Implementation | 21,049 placed standard cells + 2 SRAM macros; 43.2% placed utilization |
 | Sign-off | GDS, precheck **10/10**, and gate-level boot smoke **pass** ([run 52146817464](https://github.com/ColonelToad/janus/actions/runs/52146817464), [evidence](evidence/gds-c0979b7.md)) |
-| Tests | **78** Python tests, **39/39** RTL cocotb tests, **5/5** timing certificates verified ([test CI workflow](https://github.com/ColonelToad/janus/actions/workflows/test.yaml)) |
+| Tests | **78** Python tests, **39/39** RTL cocotb tests, **5/5** timing certificates verified ([CI 52613004386](https://github.com/ColonelToad/janus/actions/runs/52613004386)) |
 
 ## Architecture in one minute
 
