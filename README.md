@@ -34,8 +34,8 @@ be added after fabrication.
 | | |
 |---|---|
 | Process | IHP SG13CMOS5L via Tiny Tapeout |
-| Area | 8x4 tiles (~1.0 mm²) |
-| Clock | 25 MHz for the first hardened build (50 MHz needs a decode stage; see below) |
+| Area | 8x4 tiles (1.225 mm² die bbox) |
+| Clock | 25 MHz for the first hardened build (a 50 MHz attempt failed setup; see `docs/architecture.md`) |
 | I/O | 8 inputs, 8 outputs, 8 bidirectional |
 | Top module | `tt_um_coloneltoad_janus` |
 | License | Apache-2.0 |
@@ -54,8 +54,10 @@ be added after fabrication.
 - Protocols are bit-banged in firmware, so no fixed protocol blocks are needed; UART, SPI
   and I2C libraries and examples live in [`programs/`](programs/)
 
-Protocol targets: UART, SPI (modes 0-3), I2C (controller and target), PS/2, JTAG/SWD.
-Stretch goals: low-speed USB and 10BASE-T.
+Implemented protocol firmware: UART 8N1, SPI mode 0 (MSB first), and I2C 7-bit controller
+read/write. Because pins are bit-banged in firmware, other protocols and modes (SPI modes
+1-3, I2C target, PS/2, JTAG/SWD, low-speed USB, 10BASE-T) are possible future firmware
+work rather than RTL changes; none of those are implemented or tested yet.
 
 The ISA is defined once in [`isa/isa.yaml`](isa/isa.yaml) and drives the assembler, the ISS,
 the RTL package and the reference documentation. See

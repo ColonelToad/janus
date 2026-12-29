@@ -10,7 +10,8 @@ pair, and `janus timing` emits machine-checkable timing certificates whose edge 
 the RTL, including role-level finite-scenario store-cadence claims for the workbench
 capture loop and the live role handoff.
 
-Target: 8x4 tiles (~1.0 mm²) on IHP SG13CMOS5L, using Tiny Tapeout's `ttihp27a` flow.
+Target: 8x4 tiles (1.225 mm² die bbox in the `c0979b7` run) on IHP SG13CMOS5L, using Tiny
+Tapeout's `ttihp27a` flow.
 
 ## Goals
 
@@ -49,8 +50,8 @@ Target: 8x4 tiles (~1.0 mm²) on IHP SG13CMOS5L, using Tiny Tapeout's `ttihp27a`
 - Instruction memory: IHP `RM_IHPSG13_1P_1024x32` SRAM (1024 words, 4 KB). It is
   written only by the bootloader and read by the fetch stage.
 - Data memory: IHP `RM_IHPSG13_1P_512x32` SRAM (512 words, 2 KB).
-- The two macros cost about 220k µm² of the ~1.0 mm² tile, leaving most of the area for
-  logic. They follow Tiny Tapeout's official
+- The two macros cost about 220k µm² of the 1.225 mm² die bbox, leaving most of the area
+  for logic. They follow Tiny Tapeout's official
   [`ttihp-cmos5l-sram-example`](https://github.com/TinyTapeout/ttihp-cmos5l-sram-example)
   integration (black-box declaration, behavioural simulation model, macro placement and
   the `ExtendPowerStripes` PDN step).
@@ -222,8 +223,9 @@ The hardened build therefore runs at 40 ns (25 MHz). In the latest GDS run (`c09
 slow corner reports +11.36 ns setup slack and +0.66 ns hold slack with no setup or hold
 violations, and the slow-corner Fmax estimate is 38.57 MHz. The MVP firmware uses 218
 cycles per UART bit, 26 per SPI bit and 64 per I2C bit (about 115 kbaud, 0.96 MHz and
-0.39 MHz respectively). Reaching 50 MHz needs a decode pipeline stage, which also brings
-load-use forwarding into the ISS model; that is a post-MVP change.
+0.39 MHz respectively). Reaching 50 MHz would need a decode pipeline stage, which changes
+the instruction timing model and would require updating the ISS and lockstep tests; that is
+a post-MVP change.
 
 ## Open items
 
