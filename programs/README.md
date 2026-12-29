@@ -28,14 +28,16 @@ tests measure the resulting waveforms.
 |---|---|---|---|---|---|
 | UART | RX = pin 0 (`ui_in[0]`), TX = pin 8 (`uo_out[0]`) | 8N1, LSB first | 218 cycles/bit = 114,678 baud (-0.45% vs 115,200); 10-bit frame 2180 cycles | `uart_tx.s`, `uart_echo.s` | `test_uart_tx_banner`, `test_uart_echo`, `test_uart_tx_bit_timing`, `test_uart_echo_baud_tolerance` |
 | SPI | SCLK = pin 9 (`uo_out[1]`), MOSI = pin 10 (`uo_out[2]`), CS = pin 11 (`uo_out[3]`), MISO = pin 1 (`ui_in[1]`) | Mode 0 (CPOL=0, CPHA=0), MSB first | 26 cycles/bit = 961,538 Hz; SCLK high 12, low 14; CS setup 26 cycles | `spi_tx.s` | `test_spi_tx_and_rx`, `test_spi_bit_timing` |
-| I2C | SCL = pin 16 (`uio[0]`), SDA = pin 17 (`uio[1]`) | 7-bit address, controller write/read, repeated START, ACK/NACK | 62 cycles/bit = 403,226 Hz; SCL low 32, high 30; SDA changes 12 cycles after SCL falls, sampled 14 after it rises | `i2c_write.s`, `i2c_read.s` | `test_i2c_write`, `test_i2c_read`, `test_i2c_write_nack`, `test_i2c_bit_timing` |
+| I2C | SCL = pin 16 (`uio[0]`), SDA = pin 17 (`uio[1]`) | 7-bit address, controller write/read, repeated START, ACK/NACK | 64 cycles/bit = 390,625 Hz (Fast-mode); SCL low 34, high 30; 72-cycle byte boundaries; 36-cycle START setup; SDA changes 22 cycles before SCL rises, read data sampled 18 cycles after it rises | `i2c_write.s`, `i2c_read.s` | `test_i2c_write`, `test_i2c_read`, `test_i2c_write_nack`, `test_i2c_bit_timing`, `test_i2c_read_repeated_start_timing` |
 | UART <-> SPI bridge | UART pins plus SPI pins | Two contexts, shared-memory rings | UART 218 cycles/bit; SPI 26 cycles/bit | `bridge_uart_spi.s` | `test_bridge_uart_spi_one_byte`, `test_bridge_uart_spi_multibyte`, `test_bridge_uart_spi_sixteen_bytes`, `test_bridge_reset_mid_transfer`, `test_bridge_uart_to_spi_ring_full` |
 | Workbench | UART pins plus SPI pins and capture input | Control context + timing-critical data context | UART 218 cycles/bit; SPI 26 cycles/bit; capture every 10 cycles (2.5 Msps) | `workbench.s` | `test_workbench_ping_and_spi`, `test_workbench_capture` |
 | Role handoff | UART pins plus capture input | Two contexts each run both shell and data roles | UART 218 cycles/bit; capture every 10 cycles, with a deterministic +1 cycle phase step at the mid-capture handoff | `role_handoff.s` | `test_role_handoff_live_swap_and_back` |
 | Supervisor | UART pins plus shared `dmem` heartbeat | Supervisor/watchdog + worker contexts | Watchdog handoff measured at 6,571 cycles (~263 µs) | `supervisor.s` | `test_supervisor_watchdog_image_replacement` |
 
 I2C is open-drain: `PIN_OUT` bits 16/17 stay zero, `PIN_DIR` bit = 1 pulls the
-line low and bit = 0 releases it to the external pull-ups.
+line low and bit = 0 releases it to the external pull-ups. Direction changes use the
+atomic `PIN_DIR_SET`/`PIN_DIR_CLR` registers so one line or context does not clobber
+direction bits owned by another.
 
 Timing certificates live next to the examples (`*.timing.yaml`). Generate one
 with `python -m janus timing programs/uart_tx.s --check`; to get a portable artifact,

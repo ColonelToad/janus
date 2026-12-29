@@ -25,7 +25,7 @@ finite-scenario claims.
 |---|---|---|---|---:|---|
 | `programs/uart_tx.s` | `programs/uart_tx.timing.yaml` | 218 cycles/bit (114,678 baud), 7 frames | grid + frame | 15,283 | PASS, slack 0 |
 | `programs/spi_tx.s` | `programs/spi_tx.timing.yaml` | 26 cycles/bit (961,538 Hz), high 12 / low 14 | period, high/low pulse width, CS setup | 1,057 | PASS, slack 0 |
-| `programs/i2c_write.s` | `programs/i2c_write.timing.yaml` | 62 cycles/bit (403,226 Hz), high 30, 70-cycle byte gap | SCL period + boundary, high width + START setup | 2,431 | PASS, slack 0 |
+| `programs/i2c_write.s` | `programs/i2c_write.timing.yaml` | 64 cycles/bit (390,625 Hz), high 30 / low 34, 72-cycle byte gap, 36-cycle START setup | SCL period + boundary, high width + START setup | 2,543 | PASS, slack 0 |
 | `programs/workbench.s` | `programs/workbench.timing.yaml` | `CAP 8` stores 8 words to `dmem[0x100+4*i]` every 10 cycles in context 1 | `write_cadence` in a fixed 13,600-cycle scenario | 13,600 | PASS, slack 0 |
 | `programs/role_handoff.s` | `programs/role_handoff.timing.yaml` | `CAPM 8` stores 8 words across a live role handoff: contexts `[1,1,1,1,0,0,0,0]`, offsets `[0,10,20,30,41,51,61,71]` | `write_cadence` with per-store contexts and offsets in a fixed 16,100-cycle scenario | 16,100 | PASS, slack 0 |
 
@@ -191,7 +191,7 @@ cycles). Slack is `tolerance - |error|`; worst slack is the minimum over all sam
 | `frame` | `signal`, `bits`, `period`, `frames` | `tolerance`, `frame_cycles`, `start_edge` | `frames` frames start on a `frame_cycles` grid and have low start/high stop bits at the mid-bit samples |
 | `write_cadence` | `address`, `stride`, `count`, `cycles`, and `context` or `contexts` | `tolerance`, `offsets` | Ordered data-memory stores to `address + stride*i` (`i=0..count-1`) occur once each, strictly increasing in cycle, with absolute cycle offsets from the first store within `tolerance` of the nominal offset (`i*cycles`, or explicit `offsets[i]`) and in the expected issuing context (`context` for all stores, or `contexts[i]`) |
 
-`period.boundary` stretches every Nth period: `{every: 9, cycles: 70, tolerance: 0}`.
+`period.boundary` stretches every Nth period: `{every: 9, cycles: 72, tolerance: 0}`.
 `skip_first`/`skip_last` drop leading/trailing intervals (used by I2C for the START setup
 interval and the final STOP-release interval). A `gate: {signal, level}` restricts a period or
 pulse-width check to windows where the gate signal is at `level`; SPI uses this to measure

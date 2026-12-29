@@ -1,7 +1,6 @@
 name: gds
 
-# Manual while the design is in bring-up: run hardening deliberately at
-# milestones instead of on every push. Re-enable `push` once the core lands.
+# Manual: run hardening deliberately at milestones instead of on every push.
 on:
   workflow_dispatch:
 
@@ -39,5 +38,5 @@ jobs:
         uses: TinyTapeout/tt-gds-action/gl_test@ttihp27a
 
   # The custom site in site/ owns GitHub Pages via pages.yml. This workflow
-  # deliberately does not deploy the Tiny Tapeout viewer redirect over it.
-  # The accepted historical run (50667495627) still has its viewer artifact.
+  # only builds GDS, precheck and gate-level artifacts; it does not include a
+  # viewer job and never deploys over the custom site.

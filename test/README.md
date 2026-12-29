@@ -3,7 +3,8 @@
 `test/` holds the cocotb pin-level suite and Tiny Tapeout harness. Independent UART, SPI
 and I2C agents drive the real top-level pins; boot tests drive the UART bootloader; role
 tests run the bridge, workbench, live role-handoff and supervisor firmware. The RTL suite
-is 33 tests, with a separate 74-test Python toolchain suite under `sw/tests`.
+is 39 tests, with a separate 78-test Python toolchain suite under `sw/tests`. Gate-level
+simulation adds one separate boot-smoke test (`test_gl.py`).
 
 ## Layout
 

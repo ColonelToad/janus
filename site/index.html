@@ -3,10 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>JANUS — Two contexts, fluid roles, one frozen chip</title>
+  <title>JANUS — Two contexts, fluid roles, one programmable chip</title>
   <meta name="description" content="JANUS is a programmable 32-bit protocol emulator for the Jane Street / Tiny Tapeout competition: two deterministic hardware contexts, four firmware-defined roles, a live mid-capture handoff replay and checkable finite-trace timing certificates.">
   <meta name="theme-color" content="#090f15">
-  <meta property="og:title" content="JANUS — Two contexts, fluid roles, one frozen chip">
+  <meta property="og:title" content="JANUS — Two contexts, fluid roles, one programmable chip">
   <meta property="og:description" content="One chip. Two contexts. Fluid roles. Replay the real CAPM 8 handoff and inspect the finite-trace certificate behind it.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://coloneltoad.github.io/janus/">
@@ -53,7 +53,7 @@
         <div class="hero-copy">
           <p class="eyebrow"><span class="pulse-dot" aria-hidden="true"></span>Jane Street × Tiny Tapeout · Protocol Emulator ASIC</p>
           <h1 id="hero-title">One chip.<br>Two contexts.<br><span>Fluid roles.</span></h1>
-          <p class="hero-lead">JANUS is a programmable 32-bit protocol emulator where firmware changes <em>what</em> the chip does while the silicon stays frozen. The same two hardware contexts act as a UART↔SPI bridge, a command-driven workbench, a live mid-capture handoff, and a supervisor that reflashes the chip without an external reset.</p>
+          <p class="hero-lead">JANUS is a programmable 32-bit protocol emulator where firmware changes <em>what</em> the chip does while the silicon stays fixed. The same two hardware contexts act as a UART↔SPI bridge, a command-driven workbench, a live mid-capture handoff, and a supervisor that reflashes the chip without an external reset.</p>
           <div class="hero-actions">
             <a class="btn btn-primary" href="#handoff">Run the handoff replay <span aria-hidden="true">↓</span></a>
             <a class="btn btn-ghost" href="#evidence">Inspect the evidence</a>
@@ -68,14 +68,14 @@
 
         <div class="hero-visual">
           <figure class="die-plate">
-            <div class="plate-tag plate-tag-left">GDS · 8f7c894</div>
+            <div class="plate-tag plate-tag-left">GDS · c0979b7</div>
             <div class="plate-tag plate-tag-right">IHP SG13CMOS5L · 8×4 tiles</div>
             <div class="die-frame">
               <img src="assets/die-render-1000.jpg" width="1000" height="412" alt="Actual routed GDS render of the JANUS die: a wide rectangular floorplan with logic and two SRAM macros on the IHP SG13CMOS5L process.">
               <span class="die-callout callout-left" aria-hidden="true"><b>2 SRAM macros</b>4 KB imem + 2 KB dmem</span>
-              <span class="die-callout callout-right" aria-hidden="true"><b>21,275 cells</b>43.4% utilized</span>
+              <span class="die-callout callout-right" aria-hidden="true"><b>21,049 cells</b>43.2% utilized</span>
             </div>
-            <figcaption>Routed GDS render from the accepted Tiny Tapeout flow on <code>8f7c894</code>. Not fabricated; evidence is simulation, gate-level smoke and hosted precheck.</figcaption>
+            <figcaption>Routed GDS render from the latest hardened Tiny Tapeout flow on <code>c0979b7</code>. Not fabricated; evidence is simulation, gate-level smoke and hosted precheck.</figcaption>
           </figure>
 
           <div class="switchboard" aria-label="Context switchboard concept">
@@ -106,10 +106,10 @@
       <div class="provenance-rail">
         <div class="wrap rail-inner">
           <span class="rail-label">EVIDENCE ON THE BENCH</span>
-          <a href="https://github.com/ColonelToad/janus/commit/8f7c894145ed52ad34e217fbd8ef1d32d48e66ce"><span class="dot pass"></span>RTL frozen at 8f7c894</a>
+          <a href="https://github.com/ColonelToad/janus/commit/c0979b7760131855bce04fcf53e17276feef4935"><span class="dot pass"></span>RTL hardened at c0979b7</a>
           <a href="#silicon"><span class="dot pass"></span>Precheck 10/10 · gate smoke 1/1</a>
           <a href="#certificate"><span class="dot pass"></span>Certificates 5/5 verified</a>
-          <a href="#evidence"><span class="dot pass"></span>Tests 74 Python · 33/33 RTL</a>
+          <a href="#evidence"><span class="dot pass"></span>Tests 78 Python · 39/39 RTL</a>
         </div>
       </div>
     </section>
@@ -149,7 +149,7 @@
         <figure class="architecture-plate" id="architecture">
           <div class="plate-bar">
             <span class="plate-kicker">PLATE 01 · BLOCK SCHEMATIC</span>
-            <span class="plate-meta">FROZEN RTL · 25 MHz · 40 ns</span>
+            <span class="plate-meta">HARDENED RTL · 25 MHz · 40 ns</span>
           </div>
           <div class="arch-diagram">
             <div class="arch-row arch-contexts">
@@ -197,9 +197,9 @@
         <header class="section-head">
           <div class="plate-index"><span>ROLE FLUIDITY</span><span>ONE PAIR OF CONTEXTS</span></div>
           <div class="section-head-copy">
-            <p class="eyebrow eyebrow-dark">Four jobs, one unchanged die</p>
+            <p class="eyebrow eyebrow-dark">Four modes, one unchanged die</p>
             <h2 id="roles-title">The contexts keep their identity.<br>Their <em>jobs</em> move.</h2>
-            <p class="section-lead">Each mode runs on the same 25 MHz RTL at commit <code>8f7c894</code>. The examples compose the two contexts differently through shared memory, then prove the behaviour in RTL tests and, where a timing contract makes sense, finite-trace certificates.</p>
+            <p class="section-lead">Each mode runs on the same 25 MHz RTL at commit <code>c0979b7</code>. The examples compose the two contexts differently through shared memory, then prove the behaviour in RTL tests and, where a timing contract makes sense, finite-trace certificates.</p>
           </div>
         </header>
 
@@ -615,9 +615,9 @@
                 </tr>
                 <tr>
                   <th scope="row">i2c_write.s</th>
-                  <td>62 cycles/bit (403,226 Hz), SCL high 30, START setup, 70-cycle byte boundary</td>
+                  <td>64 cycles/bit (390,625 Hz), SCL low 34 / high 30, 72-cycle byte boundary, 36-cycle START setup</td>
                   <td>period + boundary, pulse width</td>
-                  <td>2,431</td>
+                  <td>2,543</td>
                   <td><span class="status-pill pass-pill">PASS · slack 0</span></td>
                 </tr>
                 <tr>
@@ -690,13 +690,13 @@ python -m janus timing --verify /tmp/role_handoff.cert.json --source programs/ro
           <figure class="protocol-plate" id="plate-i2c">
             <div class="plate-bar">
               <span class="plate-kicker">PLATE 06 · I²C 7-BIT WRITE</span>
-              <span class="plate-meta">ISS WITNESS · 2,431 CYCLES</span>
+              <span class="plate-meta">ISS WITNESS · 2,543 CYCLES</span>
             </div>
             <div class="wave-scroll">
-              <img src="assets/plate-i2c.svg" width="1120" height="302" loading="lazy" alt="I2C write waveform from the i2c_write certificate showing SCL and open-drain SDA for address byte A0, register 10, data A5 and 5A at 62 cycles per bit.">
+              <img src="assets/plate-i2c.svg" width="1120" height="302" loading="lazy" alt="I2C write waveform from the i2c_write certificate showing SCL and open-drain SDA for address byte A0, register 10, data A5 and 5A at 64 cycles per bit.">
             </div>
             <figcaption>
-              <p><strong>Write sequence <code>A0 10 A5 5A</code>.</strong> 62 cycles per bit (403,226 Hz), SCL high for 30 cycles, 70-cycle byte boundaries, 36-cycle START setup, and pulse-width checks. The firmware supports 7-bit controller read and write; this certificate exercises the write path, while read/write protocol behaviour is tested against a pin-level I²C agent in RTL tests.</p>
+              <p><strong>Write sequence <code>A0 10 A5 5A</code>.</strong> 64 cycles per bit (390,625 Hz), SCL low for 34 and high for 30 cycles, 72-cycle byte boundaries, 36-cycle START setup, and pulse-width checks. The firmware supports 7-bit controller read and write; this certificate exercises the write path, while read/write protocol behaviour is tested against a pin-level I²C agent in RTL tests.</p>
               <div class="plate-foot"><code>PYTHONPATH=sw python -m janus timing programs/i2c_write.s --check</code><a href="https://github.com/ColonelToad/janus/blob/main/programs/i2c_write.timing.yaml">Spec ↗</a></div>
             </figcaption>
           </figure>
@@ -707,11 +707,11 @@ python -m janus timing --verify /tmp/role_handoff.cert.json --source programs/ro
     <section class="section section-light silicon-section" id="silicon" aria-labelledby="silicon-title">
       <div class="wrap">
         <header class="section-head plate-head">
-          <div class="plate-index"><span>PLATE 07</span><span>GDS · 8f7c894</span></div>
+          <div class="plate-index"><span>PLATE 07</span><span>GDS · c0979b7</span></div>
           <div class="section-head-copy">
             <p class="eyebrow eyebrow-dark">Hardened at 25 MHz on IHP SG13CMOS5L</p>
             <h2 id="silicon-title">One small die.<br>Room for <em>four kinds of work</em>.</h2>
-            <p class="section-lead">The frozen RTL at commit <code>8f7c894</code> went through the sanctioned Tiny Tapeout <code>ttihp27a</code> flow: GDS build, 10-check precheck, one gate-level boot smoke test, static timing, and a public 3D layout viewer. No RTL, <code>info.yaml</code> or flow configuration has changed since.</p>
+            <p class="section-lead">The hardened RTL at commit <code>c0979b7</code> went through the sanctioned Tiny Tapeout <code>ttihp27a</code> flow: GDS build, 10-check precheck, one gate-level boot smoke test and static timing. This site also hosts a 3D viewer for the preserved OAS.</p>
           </div>
         </header>
 
@@ -722,7 +722,7 @@ python -m janus timing --verify /tmp/role_handoff.cert.json --source programs/ro
               <span class="plate-meta">1.225 mm² DIE BBOX · 8×4 TILES</span>
             </div>
             <img src="assets/die-render-1800.jpg" width="1800" height="742" loading="lazy" alt="Full routed JANUS GDS render showing the wide rectangular die, two SRAM macro regions and surrounding standard-cell logic.">
-            <figcaption>Actual accepted-run render, not an artist's impression. The full GDS is 21.1 MB and stays attached to <a href="https://github.com/ColonelToad/janus/actions/runs/50667495627">workflow run 50667495627</a>; the preserved OAS is in this site.</figcaption>
+            <figcaption>Actual hardened-run render, not an artist's impression. The full GDS is 20.8 MB and stays attached to <a href="https://github.com/ColonelToad/janus/actions/runs/52146817464">workflow run 52146817464</a>; the preserved OAS is in this site.</figcaption>
           </figure>
 
           <div class="silicon-side">
@@ -730,16 +730,16 @@ python -m janus timing --verify /tmp/role_handoff.cert.json --source programs/ro
               <div class="metric"><span>Target</span><strong>IHP SG13CMOS5L</strong><small>March 2027 shuttle</small></div>
               <div class="metric"><span>Clock</span><strong>25 MHz</strong><small>40 ns period</small></div>
               <div class="metric"><span>Area</span><strong>1.225 mm²</strong><small>1,724 × 711 µm</small></div>
-              <div class="metric"><span>Logic</span><strong>21,275 cells</strong><small>43.4% utilization</small></div>
+              <div class="metric"><span>Logic</span><strong>21,049 cells</strong><small>43.2% utilization</small></div>
               <div class="metric"><span>Memory</span><strong>2 SRAM macros</strong><small>4 KB imem + 2 KB dmem</small></div>
-              <div class="metric"><span>Slow setup</span><strong>+9.11 ns</strong><small>0 violations</small></div>
-              <div class="metric"><span>Slow hold</span><strong>+0.64 ns</strong><small>0 violations</small></div>
-              <div class="metric"><span>Slow Fmax est.</span><strong>40.78 MHz</strong><small>not a target claim</small></div>
+              <div class="metric"><span>Slow setup</span><strong>+11.36 ns</strong><small>0 violations</small></div>
+              <div class="metric"><span>Slow hold</span><strong>+0.66 ns</strong><small>0 violations</small></div>
+              <div class="metric"><span>Slow Fmax est.</span><strong>38.57 MHz</strong><small>not a target claim</small></div>
             </div>
             <div class="silicon-actions">
               <a class="btn btn-dark" href="viewer/">Open 3D layout viewer <span aria-hidden="true">↗</span></a>
               <a class="btn btn-outline-dark" href="tinytapeout.oas">Download OAS</a>
-              <a class="btn btn-outline-dark" href="https://github.com/ColonelToad/janus/blob/main/docs/evidence/gds-8f7c894.md">GDS evidence ↗</a>
+              <a class="btn btn-outline-dark" href="https://github.com/ColonelToad/janus/blob/main/docs/evidence/gds-c0979b7.md">GDS evidence ↗</a>
             </div>
           </div>
         </div>
@@ -751,19 +751,19 @@ python -m janus timing --verify /tmp/role_handoff.cert.json --source programs/ro
           </figure>
           <figure class="detail-card">
             <img src="assets/die-logic-detail.jpg" width="1240" height="520" loading="lazy" alt="Detail crop of the JANUS GDS render showing placed standard-cell logic and interconnect above the memory macros.">
-            <figcaption><strong>Standard-cell detail:</strong> 21,275 placed cells, 304,329 µm² cell area, 43.4% overall placed utilization. Actual routed layout from run 50667495627.</figcaption>
+            <figcaption><strong>Standard-cell detail:</strong> 21,049 placed cells, 302,477 µm² cell area, 43.2% overall placed utilization. Actual routed layout from run 52146817464.</figcaption>
           </figure>
         </div>
 
         <div class="scope-grid silicon-scope">
           <div class="scope-box checked-box">
-            <h3><span class="scope-mark pass-mark" aria-hidden="true">✓</span> Accepted flow evidence</h3>
+            <h3><span class="scope-mark pass-mark" aria-hidden="true">✓</span> Hardening evidence</h3>
             <ul>
-              <li>All four jobs succeeded: <code>gds</code>, <code>precheck</code>, <code>gl_test</code>, <code>viewer</code></li>
+              <li>All three jobs succeeded: <code>gds</code>, <code>precheck</code>, <code>gl_test</code></li>
               <li>Precheck <strong>10/10</strong>: DRC, pin/boundary/layer/cell/analog checks, syntax</li>
               <li>Gate-level boot smoke <strong>1 passed</strong> on the hardened netlist</li>
               <li>Routed DRC / antenna / LVS errors <strong>0 / 0 / 0</strong></li>
-              <li>Slow-corner setup/hold WNS <strong>+9.11 / +0.64 ns</strong>, 0 violations</li>
+              <li>Slow-corner setup/hold WNS <strong>+11.36 / +0.66 ns</strong>, 0 setup/hold violations</li>
             </ul>
           </div>
           <div class="scope-box trusted-box">
@@ -771,7 +771,7 @@ python -m janus timing --verify /tmp/role_handoff.cert.json --source programs/ro
             <ul>
               <li><strong>Not fabricated.</strong> No silicon or FPGA validation is claimed; evidence is RTL simulation, gate-level smoke and hosted GDS/precheck.</li>
               <li><strong>25 MHz, not 60 MHz.</strong> A 50 MHz attempt missed slow-corner setup; closing it would need a decode pipeline and ISS update, deliberately left out.</li>
-              <li><strong>Sanctioned-flow sign-off only.</strong> STA still reports 92 max-slew, 8 max-cap and 2 max-fanout violation counts across corners; no independent custom sign-off is claimed.</li>
+              <li><strong>Sanctioned-flow sign-off only.</strong> STA still reports 107 max-slew, 4 max-cap and 5 max-fanout violation counts across corners; no independent custom sign-off is claimed.</li>
               <li><strong>Power reporting disclosure:</strong> <code>RUN_IRDROP_REPORT=0</code>; no IR-drop claim is made.</li>
             </ul>
           </div>
@@ -792,7 +792,7 @@ python -m janus timing --verify /tmp/role_handoff.cert.json --source programs/ro
 
         <div class="table-scroll">
           <table class="ledger-table">
-            <caption>Evidence ledger for the frozen RTL at commit <code>8f7c894</code>.</caption>
+            <caption>Evidence ledger for the hardened RTL at commit <code>c0979b7</code>.</caption>
             <thead>
               <tr><th scope="col">Layer</th><th scope="col">What it checks</th><th scope="col">Artifact / reproduce</th><th scope="col">Status</th></tr>
             </thead>
@@ -800,14 +800,14 @@ python -m janus timing --verify /tmp/role_handoff.cert.json --source programs/ro
               <tr>
                 <th scope="row">Toolchain tests</th>
                 <td>Assembler, ISA generation, ISS semantics, waits, timing checks, scenario/cadence, per-store contexts/offsets and certificate tamper cases</td>
-                <td><code>python -m pytest sw/tests -q</code><br><a href="https://github.com/ColonelToad/janus/actions/runs/51843743350">CI 51843743350</a></td>
-                <td><span class="status-pill pass-pill">74 passed</span></td>
+                <td><code>python -m pytest sw/tests -q</code><br><a href="https://github.com/ColonelToad/janus/actions/workflows/test.yaml">Test CI workflow</a></td>
+                <td><span class="status-pill pass-pill">78 passed</span></td>
               </tr>
               <tr>
                 <th scope="row">RTL cocotb</th>
-                <td>6 core, 6 bootloader, 12 protocol/lockstep/certificate-RTL, 9 role-fluid tests on top-level pins</td>
+                <td>10 core, 7 bootloader, 13 protocol/lockstep/certificate-RTL, 9 role-fluid tests on top-level pins</td>
                 <td><code>( cd test &amp;&amp; make WAVES=0 )</code></td>
-                <td><span class="status-pill pass-pill">33 / 33</span></td>
+                <td><span class="status-pill pass-pill">39 / 39</span></td>
               </tr>
               <tr>
                 <th scope="row">Timing certificates</th>
@@ -818,20 +818,20 @@ python -m janus timing --verify /tmp/role_handoff.cert.json --source programs/ro
               <tr>
                 <th scope="row">Gate-level</th>
                 <td>Hardened netlist resets, loads a smoke image over UART, acknowledges <code>K</code>, drives expected pins</td>
-                <td><code>test/test_gl.py::test_gate_level_boot_pins</code> · run 50667495627</td>
+                <td><code>test/test_gl.py::test_gate_level_boot_pins</code> · run 52146817464</td>
                 <td><span class="status-pill pass-pill">1 passed</span></td>
               </tr>
               <tr>
                 <th scope="row">GDS / precheck</th>
-                <td>Sanctioned <code>ttihp27a</code> flow, 10 hosted checks, routed DRC/antenna/LVS, public viewer</td>
-                <td><a href="https://github.com/ColonelToad/janus/actions/runs/50667495627">Run 50667495627</a> · <a href="https://github.com/ColonelToad/janus/blob/main/docs/evidence/gds-8f7c894.md">Evidence + checksums</a></td>
-                <td><span class="status-pill pass-pill">4/4 jobs · 10/10</span></td>
+                <td>Sanctioned <code>ttihp27a</code> flow, 10 hosted checks, routed DRC/antenna/LVS</td>
+                <td><a href="https://github.com/ColonelToad/janus/actions/runs/52146817464">Run 52146817464</a> · <a href="https://github.com/ColonelToad/janus/blob/main/docs/evidence/gds-c0979b7.md">Evidence + checksums</a></td>
+                <td><span class="status-pill pass-pill">3/3 jobs · 10/10</span></td>
               </tr>
               <tr>
                 <th scope="row">Static timing</th>
                 <td>Slow-corner setup/hold WNS, typical/fast corners, Fmax estimate; residual max-slew/cap/fanout counts disclosed</td>
-                <td><a href="https://github.com/ColonelToad/janus/blob/main/docs/evidence/SHA256SUMS">Artifact checksums</a> · run 50667495627</td>
-                <td><span class="status-pill pass-pill">+9.11 / +0.64 ns</span></td>
+                <td><a href="https://github.com/ColonelToad/janus/blob/main/docs/evidence/SHA256SUMS">Artifact checksums</a> · run 52146817464</td>
+                <td><span class="status-pill pass-pill">+11.36 / +0.66 ns</span></td>
               </tr>
             </tbody>
           </table>
@@ -875,7 +875,7 @@ done
 
 <span class="code-comment"># RTL simulation (needs the Icarus/cocotb setup)</span>
 ( cd test &amp;&amp; make WAVES=0 )</pre>
-            <p class="reproduce-note">GDS/precheck and gate-level jobs run in the hosted Tiny Tapeout workflow, not locally in ordinary CI. See <a href="https://github.com/ColonelToad/janus/blob/main/docs/evidence/gds-8f7c894.md">docs/evidence/gds-8f7c894.md</a> for artifact names and checksums.</p>
+            <p class="reproduce-note">GDS/precheck and gate-level jobs run in the hosted Tiny Tapeout workflow, not locally in ordinary CI. See <a href="https://github.com/ColonelToad/janus/blob/main/docs/evidence/gds-c0979b7.md">docs/evidence/gds-c0979b7.md</a> for artifact names and checksums.</p>
           </div>
         </div>
       </div>
@@ -900,8 +900,8 @@ done
           <a class="doc-card" href="https://github.com/ColonelToad/janus/blob/main/docs/timing.md">
             <span class="doc-type">CERTIFICATES</span><h3>Checkable timing</h3><p>Certificate anatomy, verifier rules, timing model, schema and the finite-trace scope boundary.</p><span class="doc-arrow" aria-hidden="true">↗</span>
           </a>
-          <a class="doc-card" href="https://github.com/ColonelToad/janus/blob/main/docs/evidence/gds-8f7c894.md">
-            <span class="doc-type">SILICON EVIDENCE</span><h3>GDS · 8f7c894</h3><p>Precheck table, gate-level smoke, physical/timing metrics, checksums and artifact provenance.</p><span class="doc-arrow" aria-hidden="true">↗</span>
+          <a class="doc-card" href="https://github.com/ColonelToad/janus/blob/main/docs/evidence/gds-c0979b7.md">
+            <span class="doc-type">SILICON EVIDENCE</span><h3>GDS · c0979b7</h3><p>Precheck table, gate-level smoke, physical/timing metrics, checksums and artifact provenance.</p><span class="doc-arrow" aria-hidden="true">↗</span>
           </a>
           <a class="doc-card" href="https://github.com/ColonelToad/janus/blob/main/programs/README.md">
             <span class="doc-type">FIRMWARE</span><h3>Program catalogue</h3><p>Assembled examples, command protocols, shared-memory layouts and the live role-handoff source.</p><span class="doc-arrow" aria-hidden="true">↗</span>
@@ -915,8 +915,8 @@ done
           <a href="https://github.com/ColonelToad/janus/blob/main/docs/isa.md">ISA reference</a>
           <a href="https://github.com/ColonelToad/janus/blob/main/docs/boot.md">Bootloader</a>
           <a href="https://github.com/ColonelToad/janus/blob/main/LICENSE">License</a>
-          <a href="https://github.com/ColonelToad/janus/actions/runs/50667495627">GDS workflow run</a>
-          <a href="https://github.com/ColonelToad/janus/actions/runs/51843743350">Test CI run</a>
+          <a href="https://github.com/ColonelToad/janus/actions/runs/52146817464">GDS workflow run</a>
+          <a href="https://github.com/ColonelToad/janus/actions/workflows/test.yaml">Test CI workflow</a>
           <a href="https://blog.janestreet.com/protocol-emulator-asic-competition/">Competition brief ↗</a>
         </div>
       </div>
@@ -927,9 +927,9 @@ done
     <div class="wrap footer-inner">
       <div class="footer-brand">
         <span class="brand-mark-fallback" aria-hidden="true"><i></i><i></i></span>
-        <div><strong>JANUS</strong><p>Two contexts, fluid roles, one frozen chip.</p></div>
+        <div><strong>JANUS</strong><p>Two contexts, fluid roles, one programmable chip.</p></div>
       </div>
-      <p class="footer-meta">ColonelToad/janus · IHP SG13CMOS5L · 25 MHz · RTL frozen at <code>8f7c894</code>. Static site, self-hosted fonts, no trackers or CDN. Fonts under SIL Open Font License; see <code>assets/fonts/</code>.</p>
+      <p class="footer-meta">ColonelToad/janus · IHP SG13CMOS5L · 25 MHz · hardened at <code>c0979b7</code>. Static site, self-hosted fonts, no trackers or CDN. Fonts under SIL Open Font License; see <code>assets/fonts/</code>.</p>
       <a class="footer-top" href="#top">Back to top ↑</a>
     </div>
   </footer>

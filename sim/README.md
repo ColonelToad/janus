@@ -1,11 +1,8 @@
 # `sim/`
 
-Verification infrastructure beyond the Tiny Tapeout smoke test.
+This directory is currently a placeholder; it contains no verification code.
 
-Planned contents:
-
-- `cocotb/` — protocol agents and integration tests
-- `lockstep/` — RTL/ISS lockstep harness
-- `fuzz/` — constrained-random program generation for lockstep testing
-- `formal/` — optional SymbiYosys properties (not on the critical path)
-- `models/` — behavioural models
+The implemented verification lives in `test/` (cocotb pin-level agents, bootloader,
+lockstep and role-fluid tests, gate-level smoke) and `sw/tests/` (assembler, ISS and
+timing-certificate tests). Possible future work here: optional formal properties, a
+standalone RTL witness exporter, and behavioural models. None of those exist yet.

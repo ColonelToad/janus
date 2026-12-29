@@ -3,7 +3,7 @@
 Status: ISA v0.1, the host toolchain and the UART bootloader are implemented. The
 two-context RTL core, both SRAMs, the pin block and the loader are in place, the bootloader
 tests and lockstep simulation are green, and the 25 MHz hardened build passed GDS,
-gate-level simulation and precheck (`8f7c894`). The UART, SPI and I2C firmware library is
+gate-level simulation and precheck (`c0979b7`). The UART, SPI and I2C firmware library is
 verified with independent pin-level agents. The same two contexts run as a UART <-> SPI
 bridge, a control/data workbench, a live shell/data role handoff and a supervisor/worker
 pair, and `janus timing` emits machine-checkable timing certificates whose edge lists match
@@ -60,9 +60,10 @@ Target: 8x4 tiles (~1.0 mm²) on IHP SG13CMOS5L, using Tiny Tapeout's `ttihp27a`
 The SRAMs are single-port with registered reads. Instruction fetch is therefore a
 two-stage pipeline per context: a context presents its next PC on its slot, and executes
 the instruction fetched two cycles earlier on its next slot. That still yields one issued
-instruction per context per two cycles (1 IPC across both contexts). Load data arrives one
-cycle after the address, which is hidden by the same slot spacing with a forwarding path
-to the next instruction. The ISS models the architectural result, and the lockstep harness
+instruction per context per two cycles (1 IPC across both contexts). Load data writes the
+register file one cycle after issue, while the other context owns the slot; the destination
+context does not execute again until its next slot, so load-use hazards disappear without
+interlocks or forwarding. The ISS models the architectural result, and the lockstep harness
 accounts for the startup bubbles.
 
 The bootloader owns both SRAM ports while the core is held. It loads code and initial data,
@@ -73,11 +74,15 @@ sets both context PCs, and releases the core.
 `CYCLE` is a free-running 32-bit counter at the core clock. It wraps about every 172
 seconds at 25 MHz, which is far longer than any protocol transaction.
 
-- `WAITREL rs` stalls the issuing context until `CYCLE >= issue_cycle + rs`.
-- `WAITABS rs` stalls until `CYCLE >= rs`.
+- `WAITREL rs` stalls the issuing context until the counter reaches `issue_cycle + rs`.
+- `WAITABS rs` stalls until the counter reaches `rs`.
 - `WAITPIN rs1, rs2` stalls until an edge appears on any pin selected by `rs1`, or until
-  `CYCLE >= rs2` when `rs2` is non-zero. Edge flags are sticky and cleared by writing one
-  to `PIN_EDGE`.
+  `rs2` cycles have elapsed from issue when `rs2` is non-zero. Edge flags are sticky and
+  cleared by writing one to `PIN_EDGE`.
+
+All three timer comparisons use wrap-safe modular arithmetic: a deadline has passed when
+the 32-bit difference `CYCLE - deadline` is zero or positive (sign bit clear). Deadlines and
+delays are therefore valid up to `2^31 - 1` cycles away, including across counter wrap.
 
 Because a context resumes on its next own slot, a wait of `n` cycles from an even slot
 returns on the next even cycle at or after the deadline. Firmware examples and the ISS
@@ -94,19 +99,23 @@ the live role-handoff capture certifies per store.
 - pins 16-23 are `uio[0:7]`, bidirectional
 
 `PIN_OUT`, `PIN_DIR`, `PIN_SET`, `PIN_CLR` and `PIN_XOR` control the output level and
-direction. `PIN_IN` returns the synchronized input levels. `PIN_EDGE` records a one-bit
-sticky flag per input-capable pin whenever the synchronized value changes.
+direction; `PIN_DIR_SET` and `PIN_DIR_CLR` update direction bits atomically so firmware
+changing one pin does not clobber others. `PIN_IN` returns the synchronized input levels.
+`PIN_EDGE` records a one-bit sticky flag per input-capable pin whenever the synchronized
+value changes.
 
-No shift engines or CRC assist in the MVP. Bit-banging at 25 MIPS per context is enough
-for UART, SPI and I2C, and software keeps the RTL small and the write-up simple.
+No shift engines or CRC assist in the MVP. Bit-banging at one instruction every two cycles
+per context (12.5 MIPS per context, 25 MIPS aggregate at 25 MHz) is enough for UART, SPI
+and I2C, and software keeps the RTL small and the write-up simple.
 
 ## Boot flow
 
 On reset the bootloader raises `boot_hold`: the core is held in reset
 (`core_rst_n = rst_n && !boot_hold`) and the loader owns both SRAM ports. It listens on
 `ui_in[0]` (pin 0, host TX to chip RX) at a fixed 115200 8N1 and answers on `uo_out[0]`
-(pin 8, chip TX to host RX). While held, `uo_out[0]` is muxed to the loader's UART TX; the
-other pins stay under the pin block.
+(pin 8, chip TX to host RX). While `boot_hold` is high the pin block clears its output,
+direction and edge registers, and the top level masks `uo_out`, `uio_out` and `uio_oe`
+(except the loader's UART TX on `uo_out[0]`).
 
 The host sends a little-endian image consisting of a 19-byte header and 4-byte CRC-32
 followed by the payload. The header starts with the five magic bytes `"JANUS"`
@@ -114,9 +123,10 @@ followed by the payload. The header starts with the five magic bytes `"JANUS"`
 and `code_words`/`data_words` counts. The loader writes code words into instruction SRAM
 and data words into data SRAM as they arrive, checks the CRC-32 over the header and
 payload, and replies `'K'` or `'N'` plus an error code. After a valid image it releases
-the core on an odd cycle, so context 0 owns the first even issue slot. Garbage before the
-magic is ignored, and a partial packet times out silently after 10 ms of inter-byte
-silence.
+the core on an odd cycle, so context 0 owns the first even issue slot. A sliding five-byte
+window finds the magic even after stray bytes or overlapping partial prefixes, restarting
+the CRC state when a complete `JANUS` match is found. A partial packet times out silently
+after 10 ms of inter-byte silence.
 
 Firmware can write `0x4A4E5553` to `BOOT_REQ` to hand the chip back to the loader and load
 a new image without an external reset. That is the reprogrammability demo. The complete
@@ -208,14 +218,15 @@ violating path started at the same instruction-register bit and ended in the fet
 register-file write data, so the bottleneck is the single-cycle path through decode, the
 register-file read mux, the ALU/branch logic and the PC adder.
 
-The hardened build therefore runs at 40 ns (25 MHz). In the accepted GDS run the slow
-corner reports +9.11 ns setup slack and +0.64 ns hold slack with no setup or hold
-violations, and the slow-corner Fmax estimate is 40.78 MHz. The MVP firmware uses 218
-cycles per UART bit, 26 per SPI bit and 62 per I2C bit (about 115 kbaud, 0.96 MHz and
-0.40 MHz respectively). Reaching 50 MHz needs a decode pipeline stage, which also brings
-load-use forwarding back into the ISS model; that is a post-MVP change.
+The hardened build therefore runs at 40 ns (25 MHz). In the latest GDS run (`c0979b7`) the
+slow corner reports +11.36 ns setup slack and +0.66 ns hold slack with no setup or hold
+violations, and the slow-corner Fmax estimate is 38.57 MHz. The MVP firmware uses 218
+cycles per UART bit, 26 per SPI bit and 64 per I2C bit (about 115 kbaud, 0.96 MHz and
+0.39 MHz respectively). Reaching 50 MHz needs a decode pipeline stage, which also brings
+load-use forwarding into the ISS model; that is a post-MVP change.
 
-## Open decisions
+## Open items
 
-- Final freeze commit and submission artifact links.
-- Post-freeze protocol firmware only if time remains after the case study and submission.
+- Submission packaging and archival of the hardening artifacts by the January 2027 deadline.
+- Further protocol firmware can be added without touching RTL. Any RTL change requires a
+  new GDS, precheck and gate-level pass before it is claimed as verified.

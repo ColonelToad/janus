@@ -24,9 +24,10 @@ A USB-UART adapter must hold the chip's `ui_in[0]` high while idle.
 - `rst_n` low resets the core, the bootloader and the UART blocks. After reset the
   loader asserts `boot_hold`, which holds the core in reset via
   `core_rst_n = rst_n && !boot_hold` and muxes both SRAM ports to the loader.
-- While `boot_hold` is high, `uo_out[0]` is driven by the loader's UART TX; the
-  other pins remain under the pin block. After release, `uo_out[0]` returns to
-  `PIN_OUT` firmware control.
+- While `boot_hold` is high, the pin block clears `PIN_OUT`, `PIN_DIR` and `PIN_EDGE`,
+  and the top level masks `uo_out[7:1]`, `uio_out` and `uio_oe` to zero. `uo_out[0]` is
+  driven by the loader's UART TX. After release, all pins return to firmware control and
+  start from the cleared state.
 - A valid image is acknowledged with `'K'`. The loader releases the core on the
   first odd cycle after the ACK frame completes, so context 0 owns the first even
   issue slot. The core starts at the image's `entry0` and `entry1` word addresses;
@@ -88,10 +89,12 @@ error code byte:
 
 Two failures are handled without a NAK, by design:
 
-- **Stray bytes before the magic** are ignored. The loader scans for the first
-  `'J'` and then checks the following bytes against the full magic, returning to
-  its scan state on a mismatch. This lets a host start sending a packet before the
-  loader is comfortably idle without needing a resynchronisation handshake.
+- **Stray bytes before the magic** are ignored. The loader keeps a sliding five-byte
+  window and matches all five bytes of `JANUS`, so false prefixes and overlapping partial
+  magics (for example `JJANUS`) still reach the real packet. When a complete magic matches,
+  the CRC state restarts from the value after absorbing those five bytes. This lets a host
+  start sending a packet before the loader is comfortably idle without needing a
+  resynchronisation handshake.
 - **An interrupted packet** is abandoned silently. The loader resets its packet
   state if no byte arrives for `TIMEOUT = 250_000` cycles (10 ms at 25 MHz), then
   returns to idle and waits for a new magic. It does not send a NAK in that case,
@@ -112,8 +115,9 @@ writing the magic value `0x4A4E5553` to the memory-mapped `BOOT_REQ` register:
 
 The write sets a sticky request in the pin block. The bootloader sees it, raises
 `boot_hold`, takes both SRAM ports, clears the request and returns to its idle
-listener with the UART TX line high. The core is then held in reset until the next
-valid image is loaded. Because the host has no explicit ready pin, allow a short
+listener with the UART TX line high. Raising `boot_hold` also clears the pin registers
+and masks `uo_out`, `uio_out` and `uio_oe` on the top-level pins. The core is then held
+in reset until the next valid image is loaded. Because the host has no explicit ready pin, allow a short
 delay (or wait for `uo_out[0]` to go high) after firmware requests the loader
 before starting the new packet. The memories are not cleared by the request; the
 new image overwrites the words it supplies.
@@ -167,9 +171,9 @@ with serial.Serial("/dev/ttyUSB0", 115200, timeout=10) as link:
 ## Verification
 
 - `test/test_boot.py` exercises the loader through the top-level pins: valid
-  image load and run, bad CRC (error 4), garbage before the magic, bad version
-  (error 2), data-memory initialization, and `BOOT_REQ` reentry with a second
-  image.
+  image load and run, bad CRC (error 4), garbage before the magic, overlapping
+  magic resync, bad version (error 2), data-memory initialization, and
+  `BOOT_REQ` reentry with a second image and masked pins during boot.
 - `test/test_gl.py` boots a smoke image over the same UART pins on the
   post-layout netlist and checks that the program drives the output pins.
 - `test/uart_host.py` is a pin-level cocotb UART host used by both the RTL and

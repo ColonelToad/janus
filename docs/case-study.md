@@ -1,4 +1,4 @@
-# JANUS: two contexts, fluid roles, one frozen chip
+# JANUS: two contexts, fluid roles, one programmable chip
 
 JANUS is a programmable 32-bit protocol emulator for the Jane Street / Tiny Tapeout
 competition. Most protocol-emulator designs scale by adding engines or protocol blocks.
@@ -12,11 +12,11 @@ unchanged RTL design.
 |---|---|
 | Target | IHP SG13CMOS5L via Tiny Tapeout, March 2027 shuttle |
 | Area / clock | 8x4 tiles; 1.225 mm² die; 25 MHz (40 ns) |
-| RTL | SystemVerilog, top `tt_um_coloneltoad_janus`, commit [`8f7c894`](https://github.com/ColonelToad/janus/commit/8f7c894145ed52ad34e217fbd8ef1d32d48e66ce) |
+| RTL | SystemVerilog, top `tt_um_coloneltoad_janus`, commit [`c0979b7`](https://github.com/ColonelToad/janus/commit/c0979b7760131855bce04fcf53e17276feef4935) |
 | Memory | 1024x32 instruction SRAM (4 KB) + 512x32 data SRAM (2 KB), both IHP macros |
-| Implementation | 21,275 placed standard cells + 2 SRAM macros; 43.4% placed utilization |
-| Sign-off | GDS, precheck **10/10**, and gate-level boot smoke **pass** ([run 50667495627](https://github.com/ColonelToad/janus/actions/runs/50667495627), [evidence](evidence/gds-8f7c894.md)) |
-| Tests | **74** Python tests, **33/33** RTL cocotb tests, **5/5** timing certificates verified ([CI 51843743350](https://github.com/ColonelToad/janus/actions/runs/51843743350)) |
+| Implementation | 21,049 placed standard cells + 2 SRAM macros; 43.2% placed utilization |
+| Sign-off | GDS, precheck **10/10**, and gate-level boot smoke **pass** ([run 52146817464](https://github.com/ColonelToad/janus/actions/runs/52146817464), [evidence](evidence/gds-c0979b7.md)) |
+| Tests | **78** Python tests, **39/39** RTL cocotb tests, **5/5** timing certificates verified ([test CI workflow](https://github.com/ColonelToad/janus/actions/workflows/test.yaml)) |
 
 ## Architecture in one minute
 
@@ -36,8 +36,8 @@ JANUS is a small custom processor built for cycle-accurate pin timing. Firmware 
 - A UART bootloader on `ui[0]`/`uo[0]` loads code and initial data into both SRAMs,
   checks a 4-byte CRC-32, and starts both contexts. Firmware can write `BOOT_REQ` to hand
   back to the loader and accept a new image with no external reset.
-- The design was hardened at 25 MHz. The accepted GDS run reports +9.11 ns setup slack at
-  the slow corner, 0 setup/hold violations and a 40.78 MHz slow-corner Fmax estimate.
+- The design was hardened at 25 MHz. The latest GDS run reports +11.36 ns setup slack at
+  the slow corner, 0 setup/hold violations and a 38.57 MHz slow-corner Fmax estimate.
 
 The result is a chip with very little protocol-specific hardware but enough timing control
 to make UART, SPI, I2C and new firmware-defined protocols practical.
@@ -143,7 +143,7 @@ capture claims:
 |---|---|---|---:|---|
 | `uart_tx.s` | 218 cycles/bit (114,678 baud, −0.45% vs 115,200), 7 frames | grid + frame | 15,283 | PASS, slack 0 |
 | `spi_tx.s` | 26 cycles/bit (961,538 Hz), high 12 / low 14, CS setup | period, pulse widths, offset | 1,057 | PASS, slack 0 |
-| `i2c_write.s` | 62 cycles/bit (403,226 Hz), SCL high 30, START setup | period + boundary, pulse width | 2,431 | PASS, slack 0 |
+| `i2c_write.s` | 64 cycles/bit (390,625 Hz), SCL low 34 / high 30, 72-cycle byte boundary, 36-cycle START setup | period + boundary, pulse width | 2,543 | PASS, slack 0 |
 | `workbench.s` | `CAP 8` scenario: 8 stores to `dmem[0x100+4*i]` every 10 cycles, context 1 | `write_cadence` | 13,600 | PASS, slack 0 |
 | `role_handoff.s` | `CAPM 8` scenario: 8 stores across a live swap, contexts `[1,1,1,1,0,0,0,0]`, offsets `[0,10,20,30,41,51,61,71]` | `write_cadence` with per-store contexts and offsets | 16,100 | PASS, slack 0 |
 
@@ -174,12 +174,12 @@ and scope.
 
 | Layer | What it checks | Result |
 |---|---|---|
-| Toolchain tests | Assembler, ISA generation, ISS semantics, waits, timing checks, scenario/cadence, per-store contexts/offsets and certificate tamper cases | **74 passed** (`pytest sw/tests`) |
-| RTL cocotb | 6 core, 6 bootloader, 12 protocol/lockstep/cert-RTL, 9 role-fluid tests on top-level pins | **33/33 passed** (`make WAVES=0`) |
+| Toolchain tests | Assembler, ISA generation, ISS semantics, waits, timing checks, scenario/cadence, per-store contexts/offsets and certificate tamper cases | **78 passed** (`pytest sw/tests`) |
+| RTL cocotb | 10 core, 7 bootloader, 13 protocol/lockstep/cert-RTL, 9 role-fluid tests on top-level pins | **39/39 passed** (`make WAVES=0`) |
 | Timing certificates | 5 specs checked, generated and verified; changed scenario/store/context/offset/edge/witness/verdict/contract/source rejected | **5/5 verified**, tamper tests pass |
 | Gate-level | Hardened netlist boots a smoke image over UART and drives expected pins | **1 passed** |
-| GDS / precheck | Sanctioned Tiny Tapeout `ttihp27a` flow on commit `8f7c894` | **4/4 jobs success**, precheck **10/10** |
-| Static/STA | Slow-corner setup/hold WNS | **+9.11 ns / +0.64 ns**, 0 violations |
+| GDS / precheck | Sanctioned Tiny Tapeout `ttihp27a` flow on commit `c0979b7` | **3/3 jobs success**, precheck **10/10** |
+| Static/STA | Slow-corner setup/hold WNS; residual max-slew/cap/fanout counts disclosed | **+11.36 ns / +0.66 ns**, 0 setup/hold violations |
 
 Protocol tests use independent pin-level UART, SPI and I2C agents rather than checking
 firmware internals. `test_protocol_programs_lockstep` runs the same UART/SPI/I2C images on
@@ -218,7 +218,7 @@ PYTHONPATH=sw python -m janus timing programs/uart_tx.s --check
   sign-off is claimed.
 - **Where the evidence lives.** The [project site](https://coloneltoad.github.io/janus/),
   [GDS viewer](https://coloneltoad.github.io/janus/viewer/),
-  [GDS evidence and checksums](evidence/gds-8f7c894.md),
+  [GDS evidence and checksums](evidence/gds-c0979b7.md),
   [role-fluid modes](role-fluid.md), [timing certificates](timing.md),
   [bootloader protocol](boot.md), and [architecture](architecture.md).
 

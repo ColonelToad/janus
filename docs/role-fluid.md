@@ -1,6 +1,6 @@
 # Role-fluid modes
 
-JANUS has two hardware contexts and one frozen RTL design. The same pair of contexts is
+JANUS has two hardware contexts and one unchanged RTL design. The same pair of contexts is
 composed four ways by firmware; none of the role changes touches RTL.
 
 | Mode | Context 0 | Context 1 | What changes at runtime |
@@ -10,8 +10,8 @@ composed four ways by firmware; none of the role changes touches RTL.
 | [Live role handoff](#live-role-handoff) | UART shell, then data plane | Data plane, then UART shell | Both contexts swap shell and data roles mid-capture, then can swap back |
 | [Supervisor](#supervisor) | Heartbeat monitor, watchdog and UART commands | Worker heartbeat | A stalled worker makes the supervisor hand back to the bootloader for a new image |
 
-All four demos run on the 25 MHz hardened design (RTL commit `8f7c894`, the GDS/GL-green
-build). The context schedule is deterministic: context 0 issues on even cycles and context
+All four demos run on the 25 MHz hardened design (RTL commit `c0979b7`, the latest
+GDS/GL-green build). The context schedule is deterministic: context 0 issues on even cycles and context
 1 on odd cycles.
 
 ## Bridge

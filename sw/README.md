@@ -23,7 +23,6 @@ python -m janus timing programs/uart_tx.s --check
 python -m pytest sw/tests
 ```
 
-Planned additions:
-
-- `host/` — program loader for the RP2350 demo board
-- `lib/` — reusable assembly macros (UART, SPI, I2C, ...)
+Reusable firmware libraries live in `programs/lib/` (`io.inc`, `uart.inc`, `spi.inc`,
+`i2c.inc`). A possible future addition here is `host/` for a dedicated demo-board loader;
+serial upload is already available through `python -m janus flash`.

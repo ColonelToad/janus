@@ -18,6 +18,55 @@ from urllib.parse import urlsplit
 ROOT = Path(__file__).resolve().parents[1]
 SITE = ROOT / "site"
 PLACEHOLDERS = re.compile(r"\[(?:CONFIRM|PENDING|FILL|TODO)|PLACEHOLDER", re.I)
+MIN_FONT_PX = 11.0
+MAX_SITE_BYTES = 6_000_000
+
+# Facts that must not regress to an earlier hardening run, timing table, or test count.
+STALE_SITE_PATTERNS = {
+    r"8f7c894": "old RTL commit hash",
+    r"50667495627": "old GDS workflow run",
+    r"51843743350": "old test CI run",
+    r"51844144562": "old test CI run",
+    r"21,275": "old standard-cell count",
+    r"43\.4%": "old placement utilization",
+    r"\+9\.11": "old slow setup slack",
+    r"\+0\.64": "old slow hold slack",
+    r"40\.78": "old slow Fmax estimate",
+    r"92 max-slew": "old max-slew count",
+    r"8 max-cap": "old max-cap count",
+    r"2 max-fanout": "old max-fanout count",
+    r"62 cycles/bit": "old I2C bit period",
+    r"403,226": "old I2C bit rate",
+    r"2,431": "old I2C certificate horizon",
+    r"70-cycle": "old I2C byte boundary",
+    r"74 passed": "old Python test count",
+    r"33 / 33": "old RTL test count",
+    r"33/33": "old RTL test count",
+    r"4/4 jobs": "old GDS job count",
+    r"four jobs": "old GDS job count",
+    r"\bfrozen\b": "unsupported frozen claim",
+    r"FROZEN": "unsupported frozen claim",
+}
+REQUIRED_SITE_FACTS = (
+    "c0979b7",
+    "52146817464",
+    "21,049",
+    "43.2%",
+    "+11.36",
+    "+0.66",
+    "38.57",
+    "78 passed",
+    "39 / 39",
+    "2,543",
+    "64 cycles/bit",
+    "72-cycle",
+    "3/3 jobs",
+    "docs/evidence/gds-c0979b7.md",
+)
+EVIDENCE_DOC = ROOT / "docs" / "evidence" / "gds-c0979b7.md"
+OLD_EVIDENCE_DOC = ROOT / "docs" / "evidence" / "gds-8f7c894.md"
+SHA256SUMS = ROOT / "docs" / "evidence" / "SHA256SUMS"
+FONT_SIZE = re.compile(r"font-size:\s*([0-9.]+)px")
 
 
 class PageParser(HTMLParser):
@@ -195,6 +244,55 @@ def main() -> int:
     viewer = (SITE / "viewer/index.html").read_text(encoding="utf-8")
     if "tinytapeout.oas" not in viewer or "gds-viewer.tinytapeout.com" not in viewer:
         errors.append("viewer/index.html: expected Tiny Tapeout viewer redirect for tinytapeout.oas")
+
+    # Guard against stale hardening claims, timing tables and test counts in shipped pages/scripts.
+    text_files = sorted(
+        path for path in SITE.rglob("*")
+        if path.is_file() and path.suffix in {".html", ".js", ".css", ".svg"}
+    )
+    for path in text_files:
+        rel = path.relative_to(SITE).as_posix()
+        text = path.read_text(encoding="utf-8")
+        for pattern, reason in STALE_SITE_PATTERNS.items():
+            if re.search(pattern, text, re.I):
+                errors.append(f"{rel}: stale fact ({reason}): /{pattern}/")
+
+    index_text = (SITE / "index.html").read_text(encoding="utf-8")
+    for fact in REQUIRED_SITE_FACTS:
+        if fact not in index_text:
+            errors.append(f"index.html: missing required current fact: {fact!r}")
+
+    # Legibility floor: shipped CSS declarations must not drop below 11px.
+    for path in text_files:
+        if path.suffix not in {".css", ".html"}:
+            continue
+        rel = path.relative_to(SITE).as_posix()
+        for match in FONT_SIZE.finditer(path.read_text(encoding="utf-8")):
+            size = float(match.group(1))
+            if size < MIN_FONT_PX:
+                errors.append(f"{rel}: font-size {size:g}px is below the {MIN_FONT_PX:g}px floor")
+
+    # Keep the static site lightweight enough for GitHub Pages and slow links.
+    total_bytes = sum(path.stat().st_size for path in SITE.rglob("*") if path.is_file())
+    if total_bytes > MAX_SITE_BYTES:
+        errors.append(f"site/ is {total_bytes:,} bytes, over the {MAX_SITE_BYTES:,}-byte budget")
+
+    # Evidence doc must exist for the current run and the superseded one must be gone.
+    if not EVIDENCE_DOC.is_file():
+        errors.append(f"missing evidence doc: {EVIDENCE_DOC.relative_to(ROOT)}")
+    else:
+        evidence_text = EVIDENCE_DOC.read_text(encoding="utf-8")
+        for fact in ("c0979b7", "52146817464", "10/10", "21,049", "+11.363"):
+            if fact not in evidence_text:
+                errors.append(f"{EVIDENCE_DOC.relative_to(ROOT)}: missing {fact!r}")
+    if OLD_EVIDENCE_DOC.exists():
+        errors.append(f"superseded evidence doc still present: {OLD_EVIDENCE_DOC.relative_to(ROOT)}")
+    if not SHA256SUMS.is_file():
+        errors.append("missing docs/evidence/SHA256SUMS")
+    else:
+        lines = [line for line in SHA256SUMS.read_text(encoding="utf-8").splitlines() if line.strip()]
+        if len(lines) != 10 or any(not re.match(r"^[0-9a-f]{64}  \S+$", line) for line in lines):
+            errors.append("docs/evidence/SHA256SUMS: expected 10 '<sha256>  <path>' entries")
 
     if errors:
         print(f"site check failed ({len(errors)} error{'s' if len(errors) != 1 else ''}):")

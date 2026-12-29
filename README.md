@@ -12,7 +12,7 @@ be added after fabrication.
 > **Status:** ISA v0.1, assembler, cycle-accurate ISS, two-context RTL core, SRAM memories,
 > pin block and the UART bootloader with its host image/flash tooling are in place.
 > Lockstep simulation and the bootloader tests are green, and the 25 MHz hardened build
-> passed GDS, gate-level simulation and precheck (`8f7c894`). The UART, SPI and I2C
+> passed GDS, gate-level simulation and precheck (`c0979b7`). The UART, SPI and I2C
 > firmware library is verified against independent pin-level cocotb agents, and the same
 > two contexts are composed four ways in firmware: a UART <-> SPI **bridge**, a
 > **workbench** with a UART command plane and a timing-critical SPI/capture data plane, a
@@ -91,7 +91,7 @@ ISA reference are refreshed with `python tools/gen_isa.py`; CI checks that they 
 | `test/` | cocotb core, lockstep and bootloader tests plus Tiny Tapeout harness |
 | `isa/` | Single-source ISA definition |
 | `sw/` | Python assembler, ISS, boot-image tooling, timing certificates and tests |
-| `sim/` | Formal, gate-level and protocol verification |
+| `sim/` | Placeholder for future verification infrastructure (see `sim/README.md`) |
 | `tools/` | Build-time code generation |
 | `programs/` | Example firmware |
 | `docs/` | Architecture, ISA, role-fluid modes, bootloader, timing and verification documentation |
@@ -128,8 +128,8 @@ on every commit.
 
 ## Links
 
-- [Case study: two contexts, fluid roles, one frozen chip](docs/case-study.md)
-- [GDS and precheck evidence for commit `8f7c894`](docs/evidence/gds-8f7c894.md)
+- [Case study: two contexts, fluid roles, one programmable chip](docs/case-study.md)
+- [GDS and precheck evidence for commit `c0979b7`](docs/evidence/gds-c0979b7.md)
 - [Competition announcement](https://blog.janestreet.com/protocol-emulator-asic-competition/)
 - [Tiny Tapeout](https://tinytapeout.com/)
 - [Tiny Tapeout Verilog template](https://github.com/TinyTapeout/ttihp-verilog-template)
