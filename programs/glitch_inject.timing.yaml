@@ -1,0 +1,64 @@
+# Fused-only 40 ns glitch-injector finite-scenario certificate.
+#
+# Scenario: context 0 starts at `ctx0` and context 1 at `ctx1` in one loaded
+# image. A host drives an 8N1 UART line on ui_in[0] at 218 cycles/bit,
+# starting at cycle 200, sending:
+#   "G 0 1\r"
+# The run lasts 18000 cycles and never halts.
+#
+# Claim: both contexts arm WAITABS on the same absolute even deadline T
+# (cycle 13592 in this schedule). Context 0 toggles pin 9 at T, context 1
+# toggles it at T+1: one 40 ns high pulse, two toggles one cycle apart.
+# An odd position/deadline flips which context fires first; the
+# wait_deadline parity constraint rejects it.
+name: glitch_inject
+scenario:
+  entry0: ctx0
+  entry1: ctx1
+  cycles: 18000
+  inputs:
+    - {cycle: 0, value: 0x01}
+    - {cycle: 200, value: 0x00}
+    - {cycle: 418, value: 0x01}
+    - {cycle: 1072, value: 0x00}
+    - {cycle: 1726, value: 0x01}
+    - {cycle: 1944, value: 0x00}
+    - {cycle: 2162, value: 0x01}
+    - {cycle: 2380, value: 0x00}
+    - {cycle: 3688, value: 0x01}
+    - {cycle: 3906, value: 0x00}
+    - {cycle: 4342, value: 0x01}
+    - {cycle: 4560, value: 0x00}
+    - {cycle: 5650, value: 0x01}
+    - {cycle: 6086, value: 0x00}
+    - {cycle: 6522, value: 0x01}
+    - {cycle: 6740, value: 0x00}
+    - {cycle: 8048, value: 0x01}
+    - {cycle: 8266, value: 0x00}
+    - {cycle: 8702, value: 0x01}
+    - {cycle: 8920, value: 0x00}
+    - {cycle: 9138, value: 0x01}
+    - {cycle: 9356, value: 0x00}
+    - {cycle: 10010, value: 0x01}
+    - {cycle: 10446, value: 0x00}
+    - {cycle: 10882, value: 0x01}
+    - {cycle: 11100, value: 0x00}
+    - {cycle: 11318, value: 0x01}
+    - {cycle: 11536, value: 0x00}
+    - {cycle: 11754, value: 0x01}
+    - {cycle: 12190, value: 0x00}
+    - {cycle: 13062, value: 0x01}
+signals:
+  glitch: {pin: 9, idle: 0}
+constraints:
+  - type: pulse_width
+    label: 40 ns high glitch (1 cycle)
+    signal: glitch
+    level: 1
+    cycles: 1
+    tolerance: 0
+  - type: wait_deadline
+    label: WAITABS deadlines even
+    mnemonic: WAITABS
+    parity: even
+    contexts: [0, 1]

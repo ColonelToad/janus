@@ -47,6 +47,19 @@ takes over from the old data context; each half still advances every 10 cycles.
 `test_role_handoff_live_swap_and_back` monitors the RTL write port and the issuing context
 for both `CAPM 8` transitions and a normal `CAP 4`.
 
+The glitch-injector case is a fused-only fused-pair claim: the same loaded image runs a
+UART shell in context 0 and a partner in context 1. A host sends `G 0 1\r` on `ui_in[0]`
+at 218 cycles/bit from cycle 200. Both contexts arm `WAITABS` on absolute deadline `13592`
+(context 0 directly; context 1 schedules `T + width - 1 = T`), and context 0 toggles pin 9
+at `13592`, context 1 toggles it again at `13593`. The `pulse_width` constraint checks the
+one-cycle high pulse; `wait_deadline` requires every `WAITABS` deadline for contexts 0 and
+1 to be even and equal. With an odd position, both deadlines are odd, context 1 fires
+first and context 0 second; the pulse is still one cycle wide but the parity contract
+rejects the certificate. `test_glitch_inject` separately sweeps positions and odd widths
+(including width 3, whose two even deadlines differ by two), checks which context issues
+each write, verifies the odd-deadline order flip, and confirms a single context cannot
+produce a one-cycle pulse.
+
 ## Quick start
 
 From the repository root:
@@ -108,6 +121,9 @@ done
   checks only data-memory stores.
 - A scenario, when used, drives inputs only at the explicit cycle transitions it lists.
   Other input bits hold their previous value; unspecified inputs start at zero.
+- Wait instructions (`WAITABS`, `WAITREL`, and `WAITPIN` with a timeout) record their
+  resolved 32-bit absolute deadline as `deadline` in the instruction witness; the checker
+  rejects a deadline field on any other mnemonic or outside the 32-bit range.
 - The RTL adds a two-cycle pipeline fill at reset, but the relative timing of every edge is
   identical to the ISS. `test_timing_certificates_match_rtl` in `test/test_protocols.py`
   captures the top-level pins of the RTL and asserts that every signal's edge list matches
@@ -190,6 +206,7 @@ cycles). Slack is `tolerance - |error|`; worst slack is the minimum over all sam
 | `offset` | `from: {signal, edge}`, `to: {signal, edge}`, `cycles` | `tolerance` | For each `from` edge, the next `to` edge is `cycles` later |
 | `frame` | `signal`, `bits`, `period`, `frames` | `tolerance`, `frame_cycles`, `start_edge` | `frames` frames start on a `frame_cycles` grid and have low start/high stop bits at the mid-bit samples |
 | `write_cadence` | `address`, `stride`, `count`, `cycles`, and `context` or `contexts` | `tolerance`, `offsets` | Ordered data-memory stores to `address + stride*i` (`i=0..count-1`) occur once each, strictly increasing in cycle, with absolute cycle offsets from the first store within `tolerance` of the nominal offset (`i*cycles`, or explicit `offsets[i]`) and in the expected issuing context (`context` for all stores, or `contexts[i]`) |
+| `wait_deadline` | `parity: even\|odd` | `mnemonic: WAITABS\|WAITREL\|WAITPIN` (default `WAITABS`), `contexts`, `same_deadline` | Every recorded wait instruction (for the listed contexts, if given) must have a recorded 32-bit absolute deadline with the requested parity; `same_deadline: true` requires all selected deadlines to be equal |
 
 `period.boundary` stretches every Nth period: `{every: 9, cycles: 72, tolerance: 0}`.
 `skip_first`/`skip_last` drop leading/trailing intervals (used by I2C for the START setup
@@ -274,7 +291,8 @@ of JSON because the witness keeps the full instruction and write trace.
 3. If `--source` is given, assembles the source and compares its image digest with
    `image_sha256`.
 4. Validates witness structure: cycles within the trace horizon, strictly increasing edge
-   cycles, alternating edge levels, and well-formed instruction records.
+   cycles, alternating edge levels, and well-formed instruction records, including any
+   wait `deadline` values.
 5. If a scenario is present, requires top-level `scenario_sha256`, validates entry
    addresses within instruction memory, the horizon, strictly increasing input cycles
    within the horizon and input values using only `INPUT_MASK` bits, and checks the
@@ -304,6 +322,9 @@ The output is deterministic: the same program and spec produce identical JSON.
 
 The RTL cross-checks are deliberately separated: the certificate's checker does not need a
 simulator, and the cocotb tests are the bridge from the ISS witness claims to RTL behavior.
+`test_glitch_inject` checks the glitch certificate's RTL counterpart: swept edge spacing,
+the issuing contexts of the two writes, the odd-deadline order flip, and the
+single-context 80 ns spacing limit.
 A future extension could export an RTL witness and run the same checker on it; that is not
 claimed here.
 
@@ -322,8 +343,11 @@ claimed here.
   `[0,10,20,30,41,51,61,71]`, values `[5,5,1,1,5,5,1,1]`) and tampering of its context
   sequence, offsets, witnesses and stored checks;
 - spec validation errors;
-- the three protocol certificates, the workbench certificate and the role-handoff
-  certificate, determinism, and Markdown/JSON output;
+- the three protocol certificates, the workbench certificate, the role-handoff
+  certificate and the glitch-inject certificate, determinism, and Markdown/JSON output;
+- `wait_deadline` parity, context selection, equal-deadline checks, missing-deadline
+  rejection, and the glitch-inject certificate passing for width 1 and width 3 while
+  rejecting an odd position/deadline;
 - self-contained verification without a source, and source-bound verification;
 - tamper rejection: changed witness edge, non-alternating edges, edited verdict/check/slack,
   edited contract without matching digest, wrong source image, wrong certificate format;

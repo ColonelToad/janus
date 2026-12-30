@@ -1,15 +1,22 @@
 import copy
 import json
+import yaml
 from pathlib import Path
 
 import pytest
 
 from janus.__main__ import main
+from janus.assembler import assemble_file
+from janus.isa import default_isa
+from janus.iss import Machine
 from janus.timing import (
     Edge,
     MemWriteEvent,
     TimingError,
+    _run_scenario,
+    _sha256_hex,
     certify_file,
+    certify_machine,
     evaluate,
     parse_spec,
     spec_to_dict,
@@ -965,3 +972,130 @@ def test_role_handoff_certificate_tampering_is_rejected():
         verify_certificate_dict(tampered)
     with pytest.raises(TimingError, match="source image digest"):
         verify_certificate_dict(base, source=REPO / "programs" / "workbench.s")
+
+
+def _glitch_scenario_inputs(command: str):
+    """Build the UART input schedule used by the glitch-inject certificates."""
+    inputs = [{"cycle": 0, "value": 0x01}]
+    previous = 0x01
+
+    def change(cycle, value):
+        nonlocal previous
+        if value != previous:
+            inputs.append({"cycle": cycle, "value": value})
+            previous = value
+
+    for index, byte in enumerate(command.encode("ascii")):
+        start = 200 + index * 10 * 218
+        change(start, 0)
+        for bit in range(8):
+            change(start + (bit + 1) * 218, (byte >> bit) & 1)
+        change(start + 9 * 218, 1)
+    return inputs
+
+
+def _glitch_spec_for(command: str, pulse_cycles: int = 1):
+    data = yaml.safe_load(
+        (REPO / "programs" / "glitch_inject.timing.yaml").read_text(encoding="utf-8")
+    )
+    data["scenario"]["inputs"] = _glitch_scenario_inputs(command)
+    data["constraints"][0]["cycles"] = pulse_cycles
+    return parse_spec(data)
+
+
+def test_wait_deadline_even_odd_and_same_deadline():
+    spec = parse_spec(
+        {
+            "name": "wait-parity",
+            "signals": {"sig": {"pin": 8, "idle": 1}},
+            "constraints": [
+                {
+                    "type": "wait_deadline",
+                    "mnemonic": "WAITABS",
+                    "parity": "even",
+                    "contexts": [0, 1],
+                    "same_deadline": True,
+                }
+            ],
+        }
+    )
+    instructions = [
+        {"cycle": 4, "context": 0, "pc": 1, "mnemonic": "WAITABS", "deadline": 20},
+        {"cycle": 5, "context": 1, "pc": 3, "mnemonic": "WAITABS", "deadline": 20},
+    ]
+    check = evaluate(spec, {"sig": []}, instructions=instructions)[0]
+    assert check.passed and check.samples == 2 and check.slack == 0
+    assert check.extra["deadlines"] == [20, 20]
+
+    odd = copy.deepcopy(instructions)
+    odd[0]["deadline"] = 21
+    odd[1]["deadline"] = 21
+    check = evaluate(spec, {"sig": []}, instructions=odd)[0]
+    assert not check.passed and "odd deadline" in check.detail
+
+    unequal = copy.deepcopy(instructions)
+    unequal[1]["deadline"] = 22
+    check = evaluate(spec, {"sig": []}, instructions=unequal)[0]
+    assert not check.passed and "not equal" in check.detail
+
+    missing_context = evaluate(spec, {"sig": []}, instructions=instructions[:1])[0]
+    assert not missing_context.passed and "no WAITABS recorded for context 1" in missing_context.detail
+
+
+def _glitch_certificate(command: str, pulse_cycles: int = 1):
+    source = REPO / "programs" / "glitch_inject.s"
+    spec = _glitch_spec_for(command, pulse_cycles)
+    isa = default_isa()
+    program = assemble_file(source, isa)
+    entry0 = program.symbols["ctx0"]
+    entry1 = program.symbols["ctx1"]
+    scenario = {
+        "entry0": entry0,
+        "entry1": entry1,
+        "cycles": 18000,
+        "inputs": _glitch_scenario_inputs(command),
+    }
+    machine = Machine(isa, program, entry0=entry0, entry1=entry1)
+    _run_scenario(machine, scenario)
+    certificate = certify_machine(
+        machine,
+        spec,
+        program=str(source),
+        isa_version=isa.version,
+        image_sha256=_sha256_hex(program.to_bytes()),
+        scenario=scenario,
+    )
+    return certificate
+
+
+def test_glitch_inject_certificate_passes_and_rejects_odd_deadline():
+    certificate = _glitch_certificate("G 0 1\r")
+    assert certificate.passed
+    by_type = {check.type: check for check in certificate.checks}
+    assert by_type["pulse_width"].passed
+    assert by_type["pulse_width"].samples == 1
+    assert by_type["wait_deadline"].passed
+    assert by_type["wait_deadline"].extra["deadlines"] == [13592, 13592]
+    assert [edge.cycle for edge in certificate.signals["glitch"]] == [13592, 13593]
+    assert [edge.level for edge in certificate.signals["glitch"]] == [1, 0]
+
+    # An odd width schedules context 1 two cycles after context 0; the two
+    # deadlines are both even and the pulse is three cycles wide.
+    wide = _glitch_certificate("G 0 3\r", pulse_cycles=3)
+    assert wide.passed
+    wide_checks = {check.type: check for check in wide.checks}
+    assert wide_checks["wait_deadline"].passed
+    assert wide_checks["wait_deadline"].extra["deadlines"] == [13592, 13594]
+    assert [edge.cycle for edge in wide.signals["glitch"]] == [13592, 13595]
+
+    # An odd position makes both WAITABS deadlines odd. The pulse is still one
+    # cycle wide, but context 1 now fires first at the odd cycle and context 0
+    # second at the even cycle; the parity contract rejects it.
+    odd_certificate = _glitch_certificate("G 1 1\r")
+    assert not odd_certificate.passed
+    odd_checks = {check.type: check for check in odd_certificate.checks}
+    assert odd_checks["pulse_width"].passed
+    assert not odd_checks["wait_deadline"].passed
+    assert "odd deadline" in odd_checks["wait_deadline"].detail
+    assert [edge.cycle for edge in odd_certificate.signals["glitch"]] == [13593, 13594]
+    assert [edge.cycle & 1 for edge in odd_certificate.signals["glitch"]] == [1, 0]

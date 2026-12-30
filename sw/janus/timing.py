@@ -55,7 +55,15 @@ from .assembler import assemble_file
 from .isa import default_isa
 from .iss import INPUT_MASK, Machine, PinChange
 
-CONSTRAINT_TYPES = {"grid", "period", "pulse_width", "offset", "frame", "write_cadence"}
+CONSTRAINT_TYPES = {
+    "grid",
+    "period",
+    "pulse_width",
+    "offset",
+    "frame",
+    "write_cadence",
+    "wait_deadline",
+}
 CERTIFICATE_FORMAT = "janus-certificate/v4"
 
 
@@ -465,6 +473,37 @@ def _validate_write_cadence(constraint: dict[str, Any], where: str) -> None:
     _parse_write_cadence(constraint, where)
 
 
+def _parse_wait_deadline(constraint: dict[str, Any], where: str) -> dict[str, Any]:
+    mnemonic = constraint.get("mnemonic", "WAITABS")
+    if mnemonic not in ("WAITABS", "WAITREL", "WAITPIN"):
+        raise TimingError(f"{where} mnemonic must be WAITABS, WAITREL or WAITPIN")
+    parity = constraint.get("parity", "even")
+    if parity not in ("even", "odd"):
+        raise TimingError(f"{where} parity must be 'even' or 'odd'")
+    raw_contexts = constraint.get("contexts")
+    contexts: list[int] | None = None
+    if raw_contexts is not None:
+        if not isinstance(raw_contexts, list) or not raw_contexts:
+            raise TimingError(f"{where} contexts must be a non-empty list")
+        contexts = []
+        for index, item in enumerate(raw_contexts):
+            value = _as_int(item, f"{where} contexts[{index}]")
+            if value < 0:
+                raise TimingError(f"{where} contexts[{index}] must be non-negative")
+            if value in contexts:
+                raise TimingError(f"{where} contexts must be unique")
+            contexts.append(value)
+    same_deadline = constraint.get("same_deadline", False)
+    if not isinstance(same_deadline, bool):
+        raise TimingError(f"{where} same_deadline must be a boolean")
+    return {
+        "mnemonic": mnemonic,
+        "parity": parity,
+        "contexts": contexts,
+        "same_deadline": same_deadline,
+    }
+
+
 def parse_spec(data: dict[str, Any], *, source: Path | None = None) -> TimingSpec:
     name = data.get("name")
     if not isinstance(name, str) or not name:
@@ -524,6 +563,8 @@ def parse_spec(data: dict[str, Any], *, source: Path | None = None) -> TimingSpe
                 raise TimingError(f"{name}: frame constraint {index} needs a signal")
         elif kind == "write_cadence":
             _validate_write_cadence(constraint, f"{name}: constraint {index}")
+        elif kind == "wait_deadline":
+            _parse_wait_deadline(constraint, f"{name}: constraint {index}")
         elif signal is None:
             raise TimingError(f"{name}: constraint {index} needs a signal")
         constraints.append(constraint)
@@ -1102,12 +1143,97 @@ def _eval_write_cadence(
     )
 
 
+def _eval_wait_deadline(
+    constraint: dict[str, Any], instructions: list[dict[str, Any]] | None
+) -> Check:
+    fields = _parse_wait_deadline(constraint, "wait_deadline")
+    mnemonic = fields["mnemonic"]
+    parity = fields["parity"]
+    contexts = fields["contexts"]
+    same_deadline = fields["same_deadline"]
+    label = constraint.get(
+        "label", f"{mnemonic} deadline parity {parity}"
+    )
+    extra: dict[str, Any] = {
+        "mnemonic": mnemonic,
+        "parity": parity,
+        "same_deadline": same_deadline,
+    }
+    if contexts is not None:
+        extra["contexts"] = list(contexts)
+    matching = [
+        instruction
+        for instruction in (instructions or [])
+        if instruction.get("mnemonic") == mnemonic
+        and (contexts is None or instruction.get("context") in contexts)
+    ]
+    violations: list[str] = []
+    selected: list[tuple[int, int, int]] = []
+    for instruction in matching:
+        cycle = instruction["cycle"]
+        context = instruction["context"]
+        deadline = instruction.get("deadline")
+        if deadline is None:
+            violations.append(
+                f"{mnemonic} at cycle {cycle} in context {context} has no recorded deadline"
+            )
+            continue
+        expected_bit = 0 if parity == "even" else 1
+        if deadline & 1 != expected_bit:
+            violations.append(
+                f"{mnemonic} at cycle {cycle} in context {context} has "
+                f"{'odd' if deadline & 1 else 'even'} deadline {deadline}"
+            )
+        selected.append((cycle, context, deadline))
+    if contexts is not None:
+        present = {context for _, context, _ in selected}
+        for context in contexts:
+            if context not in present:
+                violations.append(f"no {mnemonic} recorded for context {context}")
+    if not selected:
+        violations.append(f"no {mnemonic} instructions recorded")
+    if same_deadline and selected:
+        deadlines = sorted({deadline for _, _, deadline in selected})
+        if len(deadlines) > 1:
+            violations.append(
+                "deadlines are not equal: " + ", ".join(str(value) for value in deadlines)
+            )
+    extra["deadlines"] = [deadline for _, _, deadline in selected]
+    extra["deadline_cycles"] = [cycle for cycle, _, _ in selected]
+    if violations:
+        return Check(
+            label=label,
+            type="wait_deadline",
+            signal="trace",
+            passed=False,
+            samples=len(selected),
+            slack=None,
+            jitter=0,
+            max_error=None,
+            detail="; ".join(violations),
+            extra=extra,
+        )
+    return Check(
+        label=label,
+        type="wait_deadline",
+        signal="trace",
+        passed=True,
+        samples=len(selected),
+        slack=0,
+        jitter=0,
+        max_error=0,
+        detail=f"all {mnemonic} deadlines have {parity} parity",
+        extra=extra,
+    )
+
+
 def evaluate(
     spec: TimingSpec,
     edges_by_signal: dict[str, list[Edge]],
     *,
     horizon: int | None = None,
     mem_writes: list[MemWriteEvent] | None = None,
+    instructions: list[dict[str, Any]] | None = None,
 ) -> list[Check]:
     """Evaluate all constraints in ``spec`` against extracted edges and writes."""
     max_cycle = 0
@@ -1133,6 +1259,8 @@ def evaluate(
             checks.append(_eval_frame(constraint, edges_by_signal, spec))
         elif kind == "write_cadence":
             checks.append(_eval_write_cadence(constraint, mem_writes))
+        elif kind == "wait_deadline":
+            checks.append(_eval_wait_deadline(constraint, instructions))
         else:  # pragma: no cover - parse_spec validates
             raise TimingError(f"unknown constraint type {kind!r}")
     return checks
@@ -1189,20 +1317,26 @@ def certify_machine(
         machine.run(cycles)
     edges = extract_edges(machine, spec)
     mem_writes = _extract_mem_writes(machine)
-    checks = evaluate(
-        spec, edges, horizon=machine.cycle, mem_writes=mem_writes
-    )
-    min_slack = min((check.slack for check in checks if check.slack is not None), default=None)
-    passed = bool(checks) and all(check.passed for check in checks)
-    instructions = [
-        {
+    instructions = []
+    for event in machine.trace:
+        record: dict[str, Any] = {
             "cycle": event.cycle,
             "context": event.context,
             "pc": event.pc,
             "mnemonic": event.mnemonic,
         }
-        for event in machine.trace
-    ]
+        if event.wait_deadline is not None:
+            record["deadline"] = event.wait_deadline
+        instructions.append(record)
+    checks = evaluate(
+        spec,
+        edges,
+        horizon=machine.cycle,
+        mem_writes=mem_writes,
+        instructions=instructions,
+    )
+    min_slack = min((check.slack for check in checks if check.slack is not None), default=None)
+    passed = bool(checks) and all(check.passed for check in checks)
     return Certificate(
         name=spec.name,
         program=program,
@@ -1379,9 +1513,26 @@ def _verify_instructions(raw_instructions: Any, cycles: int) -> list[dict[str, A
             raise TimingError(f"certificate instruction {index}.mnemonic must be a string")
         if cycle < 0 or cycle > cycles or context < 0 or pc < 0:
             raise TimingError(f"certificate instruction {index} has an invalid cycle/context/PC")
-        instructions.append(
-            {"cycle": cycle, "context": context, "pc": pc, "mnemonic": mnemonic}
-        )
+        record: dict[str, Any] = {
+            "cycle": cycle,
+            "context": context,
+            "pc": pc,
+            "mnemonic": mnemonic,
+        }
+        if "deadline" in raw:
+            if mnemonic not in ("WAITABS", "WAITREL", "WAITPIN"):
+                raise TimingError(
+                    f"certificate instruction {index} records a deadline on non-wait {mnemonic}"
+                )
+            deadline = _as_int(
+                raw["deadline"], f"certificate instruction {index}.deadline"
+            )
+            if deadline < 0 or deadline > 0xFFFFFFFF:
+                raise TimingError(
+                    f"certificate instruction {index}.deadline must be a 32-bit unsigned value"
+                )
+            record["deadline"] = deadline
+        instructions.append(record)
     return instructions
 
 
@@ -1637,7 +1788,11 @@ def verify_certificate_dict(
     )
 
     checks = evaluate(
-        spec, edges_by_signal, horizon=cycles, mem_writes=mem_writes
+        spec,
+        edges_by_signal,
+        horizon=cycles,
+        mem_writes=mem_writes,
+        instructions=instructions,
     )
     min_slack = min((check.slack for check in checks if check.slack is not None), default=None)
     passed = bool(checks) and all(check.passed for check in checks)

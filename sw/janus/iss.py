@@ -83,6 +83,7 @@ class TraceEvent:
     writes: dict[int, int] = field(default_factory=dict)
     mem_writes: list[MemWrite] = field(default_factory=list)
     note: str = ""
+    wait_deadline: int | None = None
 
 
 class Machine:
@@ -235,6 +236,7 @@ class Machine:
 
         self._current_writes = {}
         self._current_mem_writes = []
+        wait_deadline: int | None = None
         next_pc = pc + 1
         name = insn.name
         read = context.read
@@ -327,11 +329,13 @@ class Machine:
             context.deadline = read(fields["rs1"])
             context.wait_has_deadline = True
             context.wait_pin_mask = 0
+            wait_deadline = context.deadline
         elif name == "WAITREL":
             context.waiting = True
             context.deadline = (self.cycle + read(fields["rs1"])) & 0xFFFFFFFF
             context.wait_has_deadline = True
             context.wait_pin_mask = 0
+            wait_deadline = context.deadline
         elif name == "WAITPIN":
             mask = read(fields["rs1"]) & INPUT_MASK
             timeout = read(fields["rs2"])
@@ -339,6 +343,7 @@ class Machine:
             context.wait_pin_mask = mask
             context.wait_has_deadline = timeout != 0
             context.deadline = (self.cycle + timeout) & 0xFFFFFFFF
+            wait_deadline = context.deadline if timeout != 0 else None
         elif name == "NOP":
             pass
         elif name == "HALT":
@@ -356,6 +361,7 @@ class Machine:
                 mnemonic=name,
                 writes=dict(self._current_writes),
                 mem_writes=list(self._current_mem_writes),
+                wait_deadline=wait_deadline,
             )
         )
 

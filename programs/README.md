@@ -33,6 +33,7 @@ tests measure the resulting waveforms.
 | Workbench | UART pins plus SPI pins and capture input | Control context + timing-critical data context | UART 218 cycles/bit; SPI 26 cycles/bit; capture every 10 cycles (2.5 Msps) | `workbench.s` | `test_workbench_ping_and_spi`, `test_workbench_capture` |
 | Role handoff | UART pins plus capture input | Two contexts each run both shell and data roles | UART 218 cycles/bit; capture every 10 cycles, with a deterministic +1 cycle phase step at the mid-capture handoff | `role_handoff.s` | `test_role_handoff_live_swap_and_back` |
 | Supervisor | UART pins plus shared `dmem` heartbeat | Supervisor/watchdog + worker contexts | Watchdog handoff measured at 6,571 cycles (~263 µs) | `supervisor.s` | `test_supervisor_watchdog_image_replacement` |
+| Fused glitch injector | UART shell on pins 0/8; glitch output pin 9 | Two contexts arm the same even `WAITABS` deadline and XOR the same pin | Context 0 toggles at `T`, context 1 at `T + width`; sweeps position and odd width, `width = 1` gives one 40 ns high pulse | `glitch_inject.s` | `test_glitch_inject_sweep`, `test_glitch_inject_odd_deadline_flips_order`, `test_single_context_cannot_make_1_cycle_pulse`; `glitch_inject.timing.yaml` |
 
 I2C is open-drain: `PIN_OUT` bits 16/17 stay zero, `PIN_DIR` bit = 1 pulls the
 line low and bit = 0 releases it to the external pull-ups. Direction changes use the
@@ -53,6 +54,12 @@ certificate. For the workbench capture certificate, `test_workbench_capture` sep
 asserts the 8-store, 10-cycle cadence observed on the RTL data-memory write port; for the
 role-handoff certificate, `test_role_handoff_live_swap_and_back` asserts the per-store
 issuer contexts and offsets on the same port.
+
+The glitch-injector specification uses the `wait_deadline` constraint: both contexts must
+arm `WAITABS` on even deadlines. An odd position flips which context fires first; the
+certificate still shows a one-cycle pulse but the parity contract rejects it. The
+width-1 certificate also requires the two deadlines to be equal; width 3 has two even
+deadlines two cycles apart and is covered by the cocotb sweep and timing tests.
 
 `test_protocol_programs_lockstep` also runs `uart_tx.s`, `spi_tx.s` and
 `i2c_write.s` on the RTL and the Python ISS cycle-for-cycle and compares both
@@ -144,6 +151,18 @@ over the same UART pins without an external reset. In the test the measured
 pause-to-handoff latency is 6,571 cycles (~263 µs). This replaces the whole
 image (both contexts), not context 1 in isolation; the watchdog is firmware in
 context 0, not a hardware block.
+
+### Fused glitch injector — `glitch_inject.s`
+
+One image runs a UART command shell in context 0 and a fused partner in context 1. The host
+sends `G <position> <width>`, where `position` is an even offset and `width` is a positive
+odd pulse width. Both contexts arm absolute `WAITABS` deadlines derived from the same even
+base cycle; context 0 toggles pin 9 at `T` and context 1 toggles it again at `T + width`.
+For `width = 1` the two writes are one 25 MHz cycle (40 ns) apart, inside an 80 ns window;
+one context alone issues only every second cycle and cannot make that pulse. The shell
+replies `OK`. An odd position makes both deadlines odd and flips which context fires first;
+`programs/glitch_inject.timing.yaml` requires even deadlines and rejects that case. Details
+and the RTL tests are in [`docs/role-fluid.md`](../docs/role-fluid.md).
 
 ## Other examples
 

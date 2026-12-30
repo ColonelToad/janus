@@ -49,6 +49,7 @@ jobs:
           python -m janus asm programs/workbench.s -o /tmp/workbench.bin
           python -m janus asm programs/role_handoff.s -o /tmp/role_handoff.bin
           python -m janus asm programs/supervisor.s -o /tmp/supervisor.bin
+          python -m janus asm programs/glitch_inject.s -o /tmp/glitch_inject.bin
         env:
           PYTHONPATH: sw
 

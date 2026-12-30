@@ -10,7 +10,13 @@ composed four ways by firmware; none of the role changes touches RTL.
 | [Live role handoff](#live-role-handoff) | UART shell, then data plane | Data plane, then UART shell | Both contexts swap shell and data roles mid-capture, then can swap back |
 | [Supervisor](#supervisor) | Heartbeat monitor, watchdog and UART commands | Worker heartbeat | A stalled worker makes the supervisor hand back to the bootloader for a new image |
 
-All four demos run on the 25 MHz hardened design (RTL commit `c0979b7`, the latest
+A fifth, **fused-only** demo uses both contexts together on one signal:
+
+| Mode | Context 0 | Context 1 | What changes at runtime |
+|---|---|---|---|
+| [Glitch injector](#fused-glitch-injector) | UART command shell and first edge | Fused partner and second edge | Both arm one absolute even deadline; together they place two edges 40 ns apart |
+
+All demos run on the 25 MHz hardened design (RTL commit `c0979b7`, the latest
 GDS/GL-green build). The context schedule is deterministic: context 0 issues on even cycles and context
 1 on odd cycles.
 
@@ -192,6 +198,31 @@ Limitations, stated explicitly:
   and the firmware `BOOT_REQ` re-entry path are covered by `test/test_boot.py`
   (`test_boot_loads_and_runs`, `test_boot_reentry`).
 
+## Fused glitch injector
+
+`programs/glitch_inject.s` is a fused-only companion to the four split-mode demos. Context
+0 is a UART command shell; context 1 waits for commands in shared memory. A host sends
+`G <position> <width>`, where `position >= 0` is even and `width >= 1` is odd. The shell
+reads `IO_CYCLE` on its even slot, sets an absolute base deadline `T = CYCLE + 256 +
+position`, and publishes two deadlines: `T` for context 0 and `T + width - 1` for context
+1. Both contexts execute `WAITABS`.
+
+Because context 0 issues on even cycles and context 1 on odd cycles, an even `T` makes
+context 0 toggle pin 9 with a `PIN_XOR` at `T` and context 1 toggle it at `T + width` (for
+`width = 1`, the deadline `T + 1 - 1` is even, so context 1's first slot at or after it is
+the odd cycle `T + 1`). The result is one high pulse of `width` cycles: `width = 1` is a
+single 40 ns pulse from two writes inside 80 ns. A single context issues only every other
+cycle, so its closest two writes are 80 ns apart.
+
+An odd `position` makes both deadlines odd: context 1 fires first at `T` and context 0
+second at `T + 1`. The pulse width is unchanged but the order flips. The timing contract
+`programs/glitch_inject.timing.yaml` requires even `WAITABS` deadlines for both contexts;
+the odd case is a negative contract test. `test/test_glitch_inject.py` sweeps positions `0` and `4` at width `1` and
+position `0` at width `3`, checks the issuing context of each write, checks the odd-deadline
+order flip, and confirms a single-context program cannot produce a one-cycle pulse.
+`programs/glitch_inject.timing.yaml` is the matching 18,000-cycle certificate: deadlines
+`[13592, 13592]` and pin edges at `13592` and `13593`.
+
 ## Running the demos
 
 ```sh
@@ -200,8 +231,9 @@ make WAVES=0 COCOTB_TEST_MODULES=test_bridge
 make WAVES=0 COCOTB_TEST_MODULES=test_workbench
 make WAVES=0 COCOTB_TEST_MODULES=test_role_handoff
 make WAVES=0 COCOTB_TEST_MODULES=test_supervisor
+make WAVES=0 COCOTB_TEST_MODULES=test_glitch_inject
 ```
 
 The full RTL suite runs all modules via `make WAVES=0`. `test/Makefile` includes
-`test_bridge`, `test_workbench`, `test_role_handoff` and `test_supervisor` alongside the
-core, bootloader and protocol modules.
+`test_bridge`, `test_workbench`, `test_role_handoff`, `test_supervisor` and
+`test_glitch_inject` alongside the core, bootloader and protocol modules.
