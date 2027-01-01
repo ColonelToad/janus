@@ -18,8 +18,8 @@ proof-carrying artifacts. It is **not** a formal proof: it is evidence about one
 trace and the contract checked on it. The checker verifies self-consistency of the
 produced contract and witness; it trusts the producer to have run the scenario.
 
-Five examples ship with certificates: three protocol pin-timing claims and two role-level
-finite-scenario claims.
+Six examples ship with certificates: three protocol pin-timing claims, two role-level
+finite-scenario claims and one fused-pair glitch claim.
 
 | Program | Spec | Claim | Checks | Cycles | Result |
 |---|---|---|---|---:|---|
@@ -28,6 +28,7 @@ finite-scenario claims.
 | `programs/i2c_write.s` | `programs/i2c_write.timing.yaml` | 64 cycles/bit (390,625 Hz), high 30 / low 34, 72-cycle byte gap, 36-cycle START setup | SCL period + boundary, high width + START setup | 2,543 | PASS, slack 0 |
 | `programs/workbench.s` | `programs/workbench.timing.yaml` | `CAP 8` stores 8 words to `dmem[0x100+4*i]` every 10 cycles in context 1 | `write_cadence` in a fixed 13,600-cycle scenario | 13,600 | PASS, slack 0 |
 | `programs/role_handoff.s` | `programs/role_handoff.timing.yaml` | `CAPM 8` stores 8 words across a live role handoff: contexts `[1,1,1,1,0,0,0,0]`, offsets `[0,10,20,30,41,51,61,71]` | `write_cadence` with per-store contexts and offsets in a fixed 16,100-cycle scenario | 16,100 | PASS, slack 0 |
+| `programs/glitch_inject.s` | `programs/glitch_inject.timing.yaml` | fused pair toggles pin 9 twice one cycle (40 ns) apart on an even absolute `WAITABS` deadline | `pulse_width` + `wait_deadline` parity in a fixed 18,000-cycle scenario | 18,000 | PASS, slack 0 |
 
 The workbench case is role-level, not a pin waveform claim. Its scenario resolves
 `entry0: ctx0`, `entry1: ctx1`, 63 explicit input transitions (a host UART `CAP 8\r` at
@@ -53,12 +54,13 @@ at 218 cycles/bit from cycle 200. Both contexts arm `WAITABS` on absolute deadli
 (context 0 directly; context 1 schedules `T + width - 1 = T`), and context 0 toggles pin 9
 at `13592`, context 1 toggles it again at `13593`. The `pulse_width` constraint checks the
 one-cycle high pulse; `wait_deadline` requires every `WAITABS` deadline for contexts 0 and
-1 to be even and equal. With an odd position, both deadlines are odd, context 1 fires
-first and context 0 second; the pulse is still one cycle wide but the parity contract
-rejects the certificate. `test_glitch_inject` separately sweeps positions and odd widths
-(including width 3, whose two even deadlines differ by two), checks which context issues
-each write, verifies the odd-deadline order flip, and confirms a single context cannot
-produce a one-cycle pulse.
+1 to be even. In the width-1 witness both deadlines are equal (13592); the optional
+`same_deadline` flag can require that explicitly. With an odd position, both deadlines are
+odd, context 1 fires first and context 0 second; the pulse is still one cycle wide but the
+parity contract rejects the certificate. `test_glitch_inject` separately sweeps positions
+and odd widths (including width 3, whose two even deadlines differ by two), checks which
+context issues each write, verifies the odd-deadline order flip, and confirms a single
+context cannot produce a one-cycle pulse.
 
 ## Quick start
 
@@ -110,6 +112,30 @@ for spec in programs/*.timing.yaml; do
   python -m janus timing --verify "/tmp/$name.cert.json" --source "$source" --replay --quiet
 done
 ```
+
+## Bounded path checker
+
+A finite certificate checks one witness trace. `python -m janus pathcheck` is a
+small static checker for a deliberately restricted firmware fragment: straight-line
+instructions, direct calls/jumps, constant-counted loops, rejoining branches and
+concrete `WAITABS`/`WAITREL` waits. It explores every control-flow path (an unknown input
+bit branches) and evaluates the same timing spec on each path, rejecting the fragment if
+anything is outside it—unbounded or input-dependent loops, `WAITPIN`, unknown wait
+targets, unknown stores/I/O writes, and indirect jumps through unknown registers.
+
+```sh
+PYTHONPATH=sw python -m janus pathcheck programs/uart_tx.s --quiet
+PYTHONPATH=sw python -m janus pathcheck programs/spi_tx.s --quiet
+PYTHONPATH=sw python -m janus pathcheck programs/i2c_write.s --quiet
+```
+
+For those deterministic single-context programs, the checker's cycles and recomputed
+checks match the ISS certificate exactly. `sw/tests/test_pathcheck.py` also includes the
+jitter-bug negative control: a firmware branch whose one input path meets the contract
+(yielding a passing finite-scenario certificate) while the other path shifts an edge,
+caught by the path checker. The checker trusts its abstract interpreter for instruction
+semantics; it is not a formal processor proof and does not cover interactive firmware
+outside the fragment.
 
 ## Timing model and edge convention
 
@@ -338,6 +364,11 @@ the issuing contexts of the two writes, the odd-deadline order flip, and the
 single-context 80 ns spacing limit.
 A future extension could export an RTL witness and run the same checker on it; that is not
 claimed here.
+
+`sw/tests/test_pathcheck.py` covers the static fragment checker: exact agreement with the
+three deterministic protocol certificates, a constant-counted loop, equal-cost rejoining
+branches, the jitter-bug negative control, rejection of `WAITPIN` and dynamic loops, and
+the CLI summary/error paths.
 
 ## Tests
 

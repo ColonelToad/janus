@@ -16,6 +16,7 @@ from .assembler import AsmError, assemble_file
 from .flash import FlashError, load_image_file, send_image
 from .isa import default_isa
 from .iss import IssError, Machine
+from .pathcheck import PathCheckError, check_paths
 from .timing import (
     TimingError,
     certify_file,
@@ -188,6 +189,38 @@ def cmd_timing(args: argparse.Namespace) -> int:
     return 0
 
 
+
+def cmd_pathcheck(args: argparse.Namespace) -> int:
+    spec_path = args.spec
+    if spec_path is None:
+        spec_path = args.source.with_suffix(".timing.yaml")
+    if not spec_path.exists():
+        print(f"error: timing spec not found: {spec_path}", file=sys.stderr)
+        return 2
+    result = check_paths(
+        args.source,
+        spec_path,
+        entry=args.entry,
+        context=args.context,
+        start_cycle=args.start_cycle,
+        cycles=args.cycles,
+        max_paths=args.max_paths,
+        max_steps=args.max_steps,
+    )
+    if args.quiet:
+        status = "PASS" if result.passed else "FAIL"
+        slack = "n/a" if result.min_slack is None else str(result.min_slack)
+        print(
+            f"{result.name}: PATH CHECK {status} "
+            f"({len(result.paths)} path{'s' if len(result.paths) != 1 else ''}, "
+            f"{len(result.paths[0].checks) if result.paths else 0} checks, "
+            f"min slack {slack})"
+        )
+    else:
+        sys.stdout.write(result.to_markdown())
+    return 0 if result.passed else 1
+
+
 def cmd_isa(args: argparse.Namespace) -> int:
     isa = _load_isa()
     print(f"{isa.name} v{isa.version}: {len(isa.instructions)} instructions, {isa.context_count} contexts")
@@ -299,6 +332,21 @@ def build_parser() -> argparse.ArgumentParser:
     timing.add_argument("--quiet", action="store_true", help="print only a one-line summary")
     timing.set_defaults(func=cmd_timing)
 
+    pathcheck = sub.add_parser(
+        "pathcheck",
+        help="explore a bounded firmware path fragment and check timing on every path",
+    )
+    pathcheck.add_argument("source", type=Path)
+    pathcheck.add_argument("--spec", type=Path, help="timing YAML (default: <source>.timing.yaml)")
+    pathcheck.add_argument("--entry", default=None, help="entry label or address (default 0)")
+    pathcheck.add_argument("--context", type=int, choices=(0, 1), default=0, help="context slot (default 0)")
+    pathcheck.add_argument("--start-cycle", type=int, default=None, help="start cycle; default is the context parity")
+    pathcheck.add_argument("--cycles", type=int, default=None, help="cycle horizon; defaults to spec scenario cycles if present")
+    pathcheck.add_argument("--max-paths", type=int, default=64)
+    pathcheck.add_argument("--max-steps", type=int, default=200_000)
+    pathcheck.add_argument("--quiet", action="store_true", help="print only a one-line summary")
+    pathcheck.set_defaults(func=cmd_pathcheck)
+
     image = sub.add_parser("image", help="build a boot image without uploading it")
     image.add_argument("source", type=Path)
     image.add_argument("-o", "--output", type=Path)
@@ -325,7 +373,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         return args.func(args)
-    except (AsmError, IssError, FlashError, TimingError) as exc:
+    except (AsmError, IssError, FlashError, TimingError, PathCheckError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
 

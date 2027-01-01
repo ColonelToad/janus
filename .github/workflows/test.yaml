@@ -37,6 +37,14 @@ jobs:
         env:
           PYTHONPATH: sw
 
+      - name: Path-check deterministic timing programs
+        run: |
+          python -m janus pathcheck programs/uart_tx.s --quiet
+          python -m janus pathcheck programs/spi_tx.s --quiet
+          python -m janus pathcheck programs/i2c_write.s --quiet
+        env:
+          PYTHONPATH: sw
+
       - name: Assemble the example programs
         run: |
           python -m janus asm programs/hello.s -o /tmp/hello.bin
