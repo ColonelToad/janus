@@ -81,6 +81,7 @@ python -m janus flash programs/hello.s --port /dev/ttyUSB0   # needs pyserial
 python -m janus timing programs/uart_tx.s --check
 python -m janus timing programs/uart_tx.s --format json -o /tmp/uart.cert.json
 python -m janus timing --verify /tmp/uart.cert.json --source programs/uart_tx.s --quiet
+python -m janus timing --verify /tmp/uart.cert.json --source programs/uart_tx.s --replay --quiet
 ```
 
 Run the toolchain tests with `python -m pytest sw/tests`. Generated RTL constants and the

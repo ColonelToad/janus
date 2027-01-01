@@ -19,6 +19,8 @@ from janus.timing import (
     certify_machine,
     evaluate,
     parse_spec,
+    replay_certificate_dict,
+    replay_certificate_file,
     spec_to_dict,
     verify_certificate_dict,
     verify_certificate_file,
@@ -1099,3 +1101,90 @@ def test_glitch_inject_certificate_passes_and_rejects_odd_deadline():
     assert "odd deadline" in odd_checks["wait_deadline"].detail
     assert [edge.cycle for edge in odd_certificate.signals["glitch"]] == [13593, 13594]
     assert [edge.cycle & 1 for edge in odd_certificate.signals["glitch"]] == [1, 0]
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["uart_tx", "spi_tx", "i2c_write", "workbench", "role_handoff", "glitch_inject"],
+)
+def test_replay_reproduces_real_certificates(tmp_path, capsys, name):
+    source = REPO / "programs" / f"{name}.s"
+    spec = REPO / "programs" / f"{name}.timing.yaml"
+    certificate = certify_file(source, spec)
+    assert certificate.passed
+    path = tmp_path / f"{name}.cert.json"
+    path.write_text(certificate.to_json(), encoding="utf-8")
+
+    replayed = replay_certificate_file(path, source=source)
+    assert replayed.to_json() == certificate.to_json()
+    assert main(
+        [
+            "timing",
+            "--verify",
+            str(path),
+            "--source",
+            str(source),
+            "--replay",
+            "--quiet",
+        ]
+    ) == 0
+    output = capsys.readouterr().out
+    assert f"{certificate.name}: VERIFIED PASS" in output
+
+
+def test_replay_rejects_witness_edits_that_plain_verification_accepts():
+    source = REPO / "programs" / "uart_tx.s"
+    spec = REPO / "programs" / "uart_tx.timing.yaml"
+    base = json.loads(certify_file(source, spec).to_json())
+    verify_certificate_dict(base, source=source)
+
+    # The plain checker validates instruction records structurally but does
+    # not re-execute them; an edited issue cycle still verifies.
+    tampered = copy.deepcopy(base)
+    tampered["witness"]["instructions"][0]["cycle"] = 1
+    assert verify_certificate_dict(tampered, source=source).passed
+    with pytest.raises(TimingError, match="replay mismatch: instruction"):
+        replay_certificate_dict(tampered, source=source)
+
+    # write_cadence checks store timing/context, not stored values. An edited
+    # store value still verifies structurally and is caught only by replay.
+    wb_source = REPO / "programs" / "workbench.s"
+    wb_spec = REPO / "programs" / "workbench.timing.yaml"
+    wb_payload = json.loads(certify_file(wb_source, wb_spec).to_json())
+    verify_certificate_dict(wb_payload, source=wb_source)
+    cap_index = next(
+        index
+        for index, write in enumerate(wb_payload["witness"]["mem_writes"])
+        if write["address"] == 0x100
+    )
+    wb_payload["witness"]["mem_writes"][cap_index]["value"] ^= 1
+    assert verify_certificate_dict(wb_payload, source=wb_source).passed
+    with pytest.raises(TimingError, match="replay mismatch: mem_write"):
+        replay_certificate_dict(wb_payload, source=wb_source)
+
+    with pytest.raises(TimingError, match="source image digest"):
+        replay_certificate_dict(base, source=REPO / "programs" / "spi_tx.s")
+
+
+def test_replay_cli_requires_source_and_verify(tmp_path, capsys):
+    source = REPO / "programs" / "spi_tx.s"
+    spec = REPO / "programs" / "spi_tx.timing.yaml"
+    path = tmp_path / "spi.cert.json"
+    path.write_text(certify_file(source, spec).to_json(), encoding="utf-8")
+
+    assert main(["timing", "--verify", str(path), "--replay"]) == 2
+    assert "--replay needs --source" in capsys.readouterr().err
+    assert main(["timing", str(source), "--replay"]) == 2
+    assert "--replay requires --verify" in capsys.readouterr().err
+
+    assert main(
+        [
+            "timing",
+            "--verify",
+            str(path),
+            "--source",
+            str(source),
+            "--replay",
+            "--quiet",
+        ]
+    ) == 0

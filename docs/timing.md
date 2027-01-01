@@ -80,6 +80,7 @@ Verification is a separate command:
 ```sh
 python -m janus timing --verify /tmp/uart.cert.json
 python -m janus timing --verify /tmp/uart.cert.json --source programs/uart_tx.s
+python -m janus timing --verify /tmp/uart.cert.json --source programs/uart_tx.s --replay
 ```
 
 - Without `--source`, the checker verifies only that the certificate is well-formed and
@@ -90,6 +91,12 @@ python -m janus timing --verify /tmp/uart.cert.json --source programs/uart_tx.s
   pass. Tampered or inconsistent certificates exit non-zero with an error.
 - `--source` is an alternative to the positional source argument; both are optional with
   `--verify`.
+- `--replay` requires `--verify` and a source. It reassembles the source, reruns the
+  embedded scenario (or, for a scenario-free certificate, runs the recorded cycle horizon
+  from the default entry points) on the ISS, and requires the regenerated signal edges,
+  instruction trace and data-memory stores to match the certificate witness exactly.
+  This is available for every shipped spec; CI runs it for all of them. Plain `--verify`
+  remains self-contained and does not need the ISS or the original YAML.
 
 CI checks and verifies every example that has a spec:
 
@@ -100,6 +107,7 @@ for spec in programs/*.timing.yaml; do
   python -m janus timing "$source" --spec "$spec" --check --quiet
   python -m janus timing "$source" --spec "$spec" --format json -o "/tmp/$name.cert.json"
   python -m janus timing --verify "/tmp/$name.cert.json" --source "$source" --quiet
+  python -m janus timing --verify "/tmp/$name.cert.json" --source "$source" --replay --quiet
 done
 ```
 
@@ -307,6 +315,9 @@ of JSON because the witness keeps the full instruction and write trace.
    computes pass/fail and worst slack, and rejects the certificate if any stored check,
    verdict or slack value disagrees. Stored verdicts are never trusted.
 8. Returns success only if verification passes and the recomputed claim passes.
+9. With `--replay`, also reruns the assembled source on the ISS from the witness scenario
+   (or the default entries and recorded horizon when there is no scenario) and rejects
+   any difference in the edge lists, instruction trace or data-memory-write records.
 
 The output is deterministic: the same program and spec produce identical JSON.
 
@@ -316,7 +327,7 @@ The output is deterministic: the same program and spec produce identical JSON.
 |---|---|
 | For the recorded input conditions, the witness edge trace and data-memory stores satisfy the declared contract, with recomputed slack | That the program meets the contract for all possible inputs, schedules or paths |
 | Stored results and verdicts are consistent with the embedded contract and witness | That the checker or ISS itself is free of bugs |
-| Scenario inputs are well-formed, bound by digest, and the write records agree structurally with the recorded store instructions | That the embedded scenario actually produced the witness trace (the checker does not replay inputs) or that every store instruction is represented; `scenario_sha256` is a digest, not a signature |
+| Scenario inputs are well-formed, bound by digest, and the write records agree structurally with the recorded store instructions | That the embedded scenario actually produced the witness trace under plain verification (the checker does not replay inputs); `--replay` closes that gap by re-executing the source and scenario on the ISS, still trusting the ISS itself |
 | With `--source`, the certificate is bound to the exact assembled image bytes | That the program was actually loaded and ran on silicon |
 | Separately, `test_timing_certificates_match_rtl` shows ISS pin-edge lists match RTL top-level pins, `test_workbench_capture` shows the RTL capture stores follow the 10-cycle cadence, and `test_role_handoff_live_swap_and_back` shows the RTL handoff store contexts and offsets | A formal equivalence proof for arbitrary firmware or a generic RTL witness/checker link |
 
@@ -348,7 +359,9 @@ claimed here.
 - `wait_deadline` parity, context selection, equal-deadline checks, missing-deadline
   rejection, and the glitch-inject certificate passing for width 1 and width 3 while
   rejecting an odd position/deadline;
-- self-contained verification without a source, and source-bound verification;
+- self-contained verification without a source, source-bound verification, and `--replay`
+  reproduction of all six shipped certificates plus rejection of witness edits that plain
+  verification accepts;
 - tamper rejection: changed witness edge, non-alternating edges, edited verdict/check/slack,
   edited contract without matching digest, wrong source image, wrong certificate format;
 - scenario tampering (digest, input value/cycle/order, horizon, deletion) and

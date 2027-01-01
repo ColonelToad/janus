@@ -16,7 +16,12 @@ from .assembler import AsmError, assemble_file
 from .flash import FlashError, load_image_file, send_image
 from .isa import default_isa
 from .iss import IssError, Machine
-from .timing import TimingError, certify_file, verify_certificate_file
+from .timing import (
+    TimingError,
+    certify_file,
+    replay_certificate_file,
+    verify_certificate_file,
+)
 
 
 def _load_isa():
@@ -148,10 +153,19 @@ def cmd_timing(args: argparse.Namespace) -> int:
         if args.spec is not None:
             print("error: --spec cannot be used with --verify", file=sys.stderr)
             return 2
-        certificate = verify_certificate_file(args.verify, source=source)
+        if args.replay:
+            if source is None:
+                print("error: --replay needs --source PROGRAM", file=sys.stderr)
+                return 2
+            certificate = replay_certificate_file(args.verify, source=source)
+        else:
+            certificate = verify_certificate_file(args.verify, source=source)
         _emit_timing(certificate, args, verifying=True)
         return 0 if certificate.passed else 1
 
+    if args.replay:
+        print("error: --replay requires --verify CERTIFICATE", file=sys.stderr)
+        return 2
     if source is None:
         print("error: timing needs a source program (or --verify CERTIFICATE)", file=sys.stderr)
         return 2
@@ -276,6 +290,11 @@ def build_parser() -> argparse.ArgumentParser:
     timing.add_argument("--cycles", type=int, default=None)
     timing.add_argument("--entry0", default=None, help="context 0 entry label or address")
     timing.add_argument("--entry1", default=None, help="context 1 entry label or address")
+    timing.add_argument(
+        "--replay",
+        action="store_true",
+        help="with --verify and --source: rerun the ISS and require its witness to match",
+    )
     timing.add_argument("--check", action="store_true", help="exit non-zero if any check fails")
     timing.add_argument("--quiet", action="store_true", help="print only a one-line summary")
     timing.set_defaults(func=cmd_timing)

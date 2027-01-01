@@ -1299,6 +1299,21 @@ def _extract_mem_writes(machine: Machine) -> list[MemWriteEvent]:
     return writes
 
 
+def _extract_instructions(machine: Machine) -> list[dict[str, Any]]:
+    instructions: list[dict[str, Any]] = []
+    for event in machine.trace:
+        record: dict[str, Any] = {
+            "cycle": event.cycle,
+            "context": event.context,
+            "pc": event.pc,
+            "mnemonic": event.mnemonic,
+        }
+        if event.wait_deadline is not None:
+            record["deadline"] = event.wait_deadline
+        instructions.append(record)
+    return instructions
+
+
 def certify_machine(
     machine: Machine,
     spec: TimingSpec,
@@ -1317,17 +1332,7 @@ def certify_machine(
         machine.run(cycles)
     edges = extract_edges(machine, spec)
     mem_writes = _extract_mem_writes(machine)
-    instructions = []
-    for event in machine.trace:
-        record: dict[str, Any] = {
-            "cycle": event.cycle,
-            "context": event.context,
-            "pc": event.pc,
-            "mnemonic": event.mnemonic,
-        }
-        if event.wait_deadline is not None:
-            record["deadline"] = event.wait_deadline
-        instructions.append(record)
+    instructions = _extract_instructions(machine)
     checks = evaluate(
         spec,
         edges,
@@ -1828,6 +1833,107 @@ def verify_certificate_dict(
     )
 
 
+def _replay_first_difference(kind: str, expected: Any, actual: Any) -> str:
+    """Describe where two replay witnesses first differ."""
+    if isinstance(expected, list) and isinstance(actual, list):
+        for index, (left, right) in enumerate(zip(expected, actual)):
+            if left != right:
+                return (
+                    f"replay mismatch: {kind}[{index}] is {left!r} in the "
+                    f"certificate but {right!r} on replay"
+                )
+        return (
+            f"replay mismatch: {kind} has {len(expected)} entries in the "
+            f"certificate but {len(actual)} on replay"
+        )
+    return (
+        f"replay mismatch: {kind} is {expected!r} in the certificate "
+        f"but {actual!r} on replay"
+    )
+
+
+def replay_certificate_dict(
+    payload: Any,
+    *,
+    source: str | Path,
+) -> Certificate:
+    """Verify a certificate and rerun its source image and scenario on the ISS.
+
+    This goes beyond :func:`verify_certificate_dict`: instead of trusting the
+    embedded edge, instruction and data-memory-write witness, it reassembles
+    ``source`` and reruns the scenario (or, for a scenario-free certificate,
+    the recorded cycle horizon from the default entry points) and requires the
+    regenerated witness to match the certificate exactly. Mismatch raises
+    ``TimingError``. The returned certificate is the source-bound, verified
+    certificate; its recomputed claims are unchanged because the witness
+    matched.
+    """
+    certificate = verify_certificate_dict(payload, source=source)
+    isa = default_isa()
+    program = assemble_file(Path(source), isa)
+    source_digest = _sha256_hex(program.to_bytes())
+    if source_digest != certificate.image_sha256:
+        raise TimingError(
+            f"source image digest {source_digest} does not match certificate "
+            f"{certificate.image_sha256}"
+        )
+    scenario = certificate.scenario
+    if scenario is not None:
+        machine = Machine(
+            isa,
+            program,
+            entry0=scenario["entry0"],
+            entry1=scenario["entry1"],
+        )
+        _run_scenario(machine, scenario)
+    else:
+        machine = Machine(isa, program, entry0=0, entry1=None)
+        machine.run(certificate.cycles)
+
+    if machine.cycle != certificate.cycles:
+        raise TimingError(
+            f"replay mismatch: certificate ran to cycle {certificate.cycles} "
+            f"but replay stopped at {machine.cycle}"
+        )
+    if machine.all_halted() != certificate.halted:
+        raise TimingError(
+            "replay mismatch: halted is "
+            f"{certificate.halted} in the certificate but "
+            f"{machine.all_halted()} on replay"
+        )
+
+    edges = extract_edges(machine, certificate.spec)
+    for name in certificate.spec.signals:
+        expected_edges = certificate.signals[name]
+        actual_edges = edges[name]
+        if expected_edges != actual_edges:
+            expected = [{"cycle": edge.cycle, "level": edge.level} for edge in expected_edges]
+            actual = [{"cycle": edge.cycle, "level": edge.level} for edge in actual_edges]
+            raise TimingError(
+                f"replay mismatch: signal {name!r} edges differ; "
+                + _replay_first_difference("edge", expected, actual)
+            )
+
+    instructions = _extract_instructions(machine)
+    if instructions != certificate.instructions:
+        raise TimingError(
+            _replay_first_difference(
+                "instruction", certificate.instructions, instructions
+            )
+        )
+
+    mem_writes = _extract_mem_writes(machine)
+    replay_writes = [write.to_dict() for write in mem_writes]
+    certificate_writes = [write.to_dict() for write in certificate.mem_writes]
+    if replay_writes != certificate_writes:
+        raise TimingError(
+            _replay_first_difference(
+                "mem_write", certificate_writes, replay_writes
+            )
+        )
+    return certificate
+
+
 def verify_certificate_file(
     path: str | Path, *, source: str | Path | None = None
 ) -> Certificate:
@@ -1842,3 +1948,19 @@ def verify_certificate_file(
     except json.JSONDecodeError as exc:
         raise TimingError(f"invalid JSON certificate {path}: {exc}") from exc
     return verify_certificate_dict(payload, source=source)
+
+
+def replay_certificate_file(
+    path: str | Path, *, source: str | Path
+) -> Certificate:
+    """Load a JSON certificate, verify it, and rerun its witness on the ISS."""
+    path = Path(path)
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError as exc:
+        raise TimingError(f"cannot read certificate {path}: {exc}") from exc
+    try:
+        payload = json.loads(text)
+    except json.JSONDecodeError as exc:
+        raise TimingError(f"invalid JSON certificate {path}: {exc}") from exc
+    return replay_certificate_dict(payload, source=source)

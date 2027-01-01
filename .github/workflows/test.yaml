@@ -32,6 +32,7 @@ jobs:
             python -m janus timing "$source" --spec "$spec" --check --quiet
             python -m janus timing "$source" --spec "$spec" --format json -o "/tmp/$name.cert.json"
             python -m janus timing --verify "/tmp/$name.cert.json" --source "$source" --quiet
+            python -m janus timing --verify "/tmp/$name.cert.json" --source "$source" --replay --quiet
           done
         env:
           PYTHONPATH: sw
