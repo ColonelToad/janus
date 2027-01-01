@@ -7,7 +7,7 @@ FST ?= -fst # Use more efficient FST format
 WAVES ?= 1  # WAVES=0 disables the testbench dump for faster iteration
 TOPLEVEL_LANG ?= verilog
 SRC_DIR = $(PWD)/../src
-PROJECT_SOURCES = isa_pkg.sv janus_core.sv janus_io.sv janus_uart_rx.sv janus_uart_tx.sv janus_crc32.sv janus_boot.sv janus_imem.sv janus_dmem.sv sram_bb.sv janus_top.sv
+PROJECT_SOURCES = isa_pkg.sv janus_core.sv janus_io.sv janus_uart_rx.sv janus_uart_tx.sv janus_crc32.sv janus_boot.sv janus_imem.sv janus_dmem.sv janus_sampbuf.sv sram_bb.sv janus_top.sv
 
 ifeq ($(WAVES),0)
 COMPILE_ARGS += -DNODUMP
@@ -41,6 +41,7 @@ VERILOG_SOURCES += $(PDK_LIBS_REF)/$(PDK_CELL_PREFIX)_stdcell/verilog/$(PDK_CELL
 # Behavioural models of the SRAM macros instantiated by the netlist.
 VERILOG_SOURCES += $(PDK_LIBS_REF)/$(PDK_CELL_PREFIX)_sram/verilog/RM_IHPSG13_1P_1024x32_c2_bm_bist.v
 VERILOG_SOURCES += $(PDK_LIBS_REF)/$(PDK_CELL_PREFIX)_sram/verilog/RM_IHPSG13_1P_512x32_c2_bm_bist.v
+VERILOG_SOURCES += $(PDK_LIBS_REF)/$(PDK_CELL_PREFIX)_sram/verilog/RM_IHPSG13_1P_512x16_c2_bm_bist.v
 VERILOG_SOURCES += $(PDK_LIBS_REF)/$(PDK_CELL_PREFIX)_sram/verilog/RM_IHPSG13_1P_core_behavioral_bm_bist.v
 
 # this gets copied in by the GDS action workflow

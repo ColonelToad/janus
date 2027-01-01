@@ -150,6 +150,12 @@ module tt_um_coloneltoad_janus (
       .dout(dmem_dout)
   );
 
+  janus_sampbuf u_sampbuf (
+      .clk      (clk),
+      .rst_n    (rst_n),
+      .boot_hold(boot_hold)
+  );
+
   janus_io u_io (
       .clk        (clk),
       .rst_n      (rst_n),
