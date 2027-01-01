@@ -26,6 +26,7 @@ project:
     - "janus_boot.sv"
     - "janus_imem.sv"
     - "janus_dmem.sv"
+    - "janus_sampbuf.sv"
     - "sram_bb.sv"
     - "janus_top.sv"
 
